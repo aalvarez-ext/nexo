@@ -1,8 +1,10 @@
 // Comportamiento global: tema, atajos de navegación y paleta de comandos (Ctrl+K).
 import { $, api, esc, ic, icons, store } from './ui';
+import { initWidgets } from './widgets';
 
 export function initShell() {
   icons();
+  initWidgets();
   // tema
   const themeBtn = $('#theme');
   const applyTheme = (t: string) => {
