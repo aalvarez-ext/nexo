@@ -22,7 +22,7 @@ export function initShell() {
     if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
     if (e.key === 'g') { gPressed = Date.now(); return; }
     if (Date.now() - gPressed < 900) {
-      const to = { p: '/', t: '/tareas', w: '/wiki', l: '/libros' }[e.key];
+      const to = { p: '/', t: '/tareas', w: '/wiki', l: '/libros', a: '/ajedrez' }[e.key];
       if (to) { e.preventDefault(); location.href = to; }
       gPressed = 0;
     }
@@ -36,9 +36,11 @@ const ACTIONS: Item[] = [
   { kind: 'ir', title: 'Tablero de tareas', sub: 'g t', href: '/tareas' },
   { kind: 'ir', title: 'Wiki', sub: 'g w', href: '/wiki' },
   { kind: 'ir', title: 'Biblioteca', sub: 'g l', href: '/libros' },
+  { kind: 'ir', title: 'Ajedrez', sub: 'g a', href: '/ajedrez' },
   { kind: 'crear', title: 'Nueva tarea', href: '/tareas?nueva=1' },
   { kind: 'crear', title: 'Nueva página de wiki', href: '/wiki?nueva=1' },
   { kind: 'crear', title: 'Subir libro PDF', href: '/libros?subir=1' },
+  { kind: 'crear', title: 'Nueva partida de ajedrez', href: '/ajedrez?nueva=1' },
   { kind: 'claude', title: 'Copiar comando para conectar Claude (MCP)', sub: 'claude mcp add …', run: () => {
     navigator.clipboard.writeText(`claude mcp add --transport http --scope user nexo ${location.origin}/mcp/`);
   } },

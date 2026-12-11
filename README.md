@@ -63,3 +63,11 @@ cd frontend && npm run dev          # http://localhost:4321, proxy de /api al ba
 ```
 
 API documentada en <http://localhost:8770/api/docs>. Datos: `nexo.db` (SQLite, WAL), `libros/` y `portadas/` dentro de `NEXO_DATA`.
+
+## Ajedrez
+
+`/ajedrez`: partidas contra Stockfish 19 (versión *lite* de un hilo, WebAssembly) que corre en el navegador.
+Diez niveles, reloj opcional, barra de evaluación, pistas, deshacer, repaso de jugadas y exportación PGN.
+Las partidas se guardan en SQLite (`chess_games`). El motor se copia de `node_modules/stockfish` a
+`frontend/public/stockfish/` al compilar (`npm run build`); su licencia es GPL-3.0.
+Atajos: `n` nueva partida, `h` pista, `u` deshacer, `f` girar, `←/→/Home/End` repaso.

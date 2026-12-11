@@ -44,6 +44,8 @@ const P: Record<string, string> = {
   bot: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 14h.01M15 14h.01M2 13v3M22 13v3"/>',
   msg: '<path d="M4 4h16v12H8l-4 4z"/>',
   play: '<path d="M6 4l14 8-14 8z"/>',
+  chess: '<path d="M8 20h8M9 20l1-6h4l1 6M10 14c-2-1-3-3-2-5l2-2-1-3 3 1c3 0 5 2 5 5 0 2-1 3-1 4"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.9 3.5L20 15M20 20v-5h-5"/>',
   filter: '<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16"/>',

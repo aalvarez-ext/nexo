@@ -1,12 +1,13 @@
 ---
 import '../styles/cyber.css';
-interface Props { title: string; active: 'panel' | 'tareas' | 'wiki' | 'libros' | 'leer' }
+interface Props { title: string; active: 'panel' | 'tareas' | 'wiki' | 'libros' | 'leer' | 'ajedrez' }
 const { title, active } = Astro.props;
 const tabs = [
   { id: 'panel', href: '/', ic: 'home', label: 'Panel', k: 'p' },
   { id: 'tareas', href: '/tareas', ic: 'kanban', label: 'Tareas', k: 't' },
   { id: 'wiki', href: '/wiki', ic: 'wiki', label: 'Wiki', k: 'w' },
   { id: 'libros', href: '/libros', ic: 'book', label: 'Libros', k: 'l' },
+  { id: 'ajedrez', href: '/ajedrez', ic: 'chess', label: 'Ajedrez', k: 'a' },
 ];
 ---
 <!doctype html>

@@ -11,3 +11,4 @@ data/
 *.pdf
 .env
 *.log
+frontend/public/stockfish/

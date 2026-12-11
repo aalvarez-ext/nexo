@@ -3,14 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-engine.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/copy-engine.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },
   "dependencies": {
     "astro": "^7.5.0",
+    "chess.js": "^1.4.0",
     "dompurify": "^3.5.1",
     "marked": "^18.4.1",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "stockfish": "^19.0.2"
   }
 }

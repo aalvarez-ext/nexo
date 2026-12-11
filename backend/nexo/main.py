@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
-from . import core, db
+from . import chess, core, db
 from .mcp_server import mcp
 
 FRONT = Path(os.environ.get("NEXO_FRONT", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
@@ -24,11 +24,13 @@ mcp_app = mcp.streamable_http_app(streamable_http_path="/", stateless_http=True,
 @contextlib.asynccontextmanager
 async def lifespan(_app):
     db.init()
+    chess.init()
     async with mcp.session_manager.run():
         yield
 
 
 app = FastAPI(title="NEXO", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app.include_router(chess.router)
 
 
 @app.exception_handler(core.NotFound)
@@ -431,7 +433,8 @@ def dashboard():
             "SELECT substr(done_at, 1, 10) AS d, COUNT(*) AS n FROM tasks WHERE done_at >= ? GROUP BY d", (start,))}
         days = [(date.today() - timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
         projects = core.list_projects(con)
-    return {"counts": counts, "overdue": overdue, "upcoming": upcoming, "doing": doing, "done_week": done_week,
+        chess_summary = chess.summary(con)
+    return {"chess": chess_summary, "counts": counts, "overdue": overdue, "upcoming": upcoming, "doing": doing, "done_week": done_week,
             "reading": reading, "pinned": pinned, "recent": recent, "projects": projects,
             "activity": [{"day": d, "pages": pages_by_day.get(d, 0), "done": done_by_day.get(d, 0)} for d in days]}
 
