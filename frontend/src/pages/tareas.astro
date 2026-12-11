@@ -27,16 +27,17 @@ import Base from '../layouts/Base.astro';
       <button id="showArchived" class="mini"><span data-ic="history"></span>Ver archivadas</button>
     </div>
     <div class="small muted" style="margin-top:16px;line-height:1.9">
-      <kbd>n</kbd> nueva · <kbd>/</kbd> filtrar · <kbd>Esc</kbd> cerrar<br />
+      <kbd>n</kbd> nueva tarea · <kbd>q</kbd> alta rápida · <kbd>/</kbd> filtrar · <kbd>Esc</kbd> cerrar<br />
       Alta rápida: <code>#proyecto !alta @mañana +etiqueta</code>
     </div>
   </aside>
 
   <section id="center" class="hud">
     <div id="bar">
+      <button id="newTask" class="cta" title="Crear nueva tarea (n)"><span data-ic="plus"></span>Crear nueva tarea</button>
       <div id="quick" class="row">
         <span data-ic="plus" class="qi"></span>
-        <input id="qadd" placeholder="Nueva tarea…  #proyecto  !critica|alta|baja  @hoy|@mañana|@lun|@2026-12-20  +etiqueta" autocomplete="off" />
+        <input id="qadd" placeholder="Alta rápida…  #proyecto  !critica|alta|baja  @hoy|@mañana|@lun|@2026-12-20  +etiqueta" autocomplete="off" />
         <span id="qprev" class="row small"></span>
       </div>
       <div class="row">
@@ -62,6 +63,18 @@ import Base from '../layouts/Base.astro';
   .chip { cursor: pointer; user-select: none; }
   .chip.on { color: var(--fg); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 14%, transparent); }
   #center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .cta { background: var(--neon); border: 1px solid var(--neon); color: #12081c; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: 13px;
+    padding: 7px 18px; border-radius: 0; height: 34px; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    box-shadow: 0 0 18px rgba(141,255,58,.55); text-shadow: none; animation: ctaGlow 2.6s ease-in-out infinite; }
+  .cta .ic { width: 16px; height: 16px; stroke-width: 3; }
+  .cta:hover:not(:disabled) { background: var(--neon); border-color: var(--neon); filter: brightness(1.15); box-shadow: 0 0 28px rgba(141,255,58,.85); }
+  :root[data-theme="light"] .cta { color: #fff; box-shadow: none; animation: none; }
+  @keyframes ctaGlow { 50% { filter: drop-shadow(0 0 8px rgba(141,255,58,.9)) brightness(1.08); } }
+  .nt-seg { display: flex; }
+  .nt-seg button { flex: 1; justify-content: center; border-radius: 0; margin-left: -1px; font-size: 12px; padding: 4px 6px; }
+  .nt-seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .nt-seg button:last-child { border-radius: 0 4px 4px 0; }
+  .nt-seg button.on { background: color-mix(in srgb, var(--c) 24%, transparent); border-color: var(--c); color: var(--fg); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); position: relative; z-index: 1; font-weight: 700; }
   #bar { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   #quick { flex: 1; min-width: 320px; position: relative; }
   #quick .qi { position: absolute; left: 9px; color: var(--neon); pointer-events: none; }
@@ -449,19 +462,59 @@ import Base from '../layouts/Base.astro';
       render(); toast(`Creada #${t.id}`, 'ok');
     } catch (err) { fail(err); }
   });
-  async function quickTask(status: string, project: string | null) {
+  // Formulario flotante completo para crear una tarea.
+  async function newTaskDialog(status = 'todo', project: string | null = null, title = '') {
+    if (!project && st.projects.length === 1 && st.projects[0] !== '—') project = st.projects[0];
+    const pre = title ? parseQuick(title) : { tags: [] as string[] } as any;
+    const prio = pre.priority || 'media';
+    const shortcut = (label: string, v: string) => `<button type="button" class="mini" data-due="${v}">${label}</button>`;
     await dialog({
-      title: `Nueva tarea · ${SL[status]}`, icon: 'plus', ok: 'Crear',
-      body: `<input name="t" placeholder="Título  #proyecto !alta @mañana +etiqueta">`,
+      title: 'Crear nueva tarea', icon: 'plus', ok: 'Crear tarea', width: 'min(640px, 94vw)',
+      body: `
+        <label class="f"><span>Título *</span><input name="title" id="ntTitle" value="${esc(pre.title || '')}" placeholder="¿Qué hay que hacer?" autocomplete="off"></label>
+        <div class="grid2">
+          <label class="f"><span>Proyecto</span><input name="project" list="ntProjDl" value="${esc(pre.project || project || '')}" placeholder="sin proyecto (escribe uno nuevo para crearlo)">
+            <datalist id="ntProjDl">${projects.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist></label>
+          <label class="f"><span>Vence</span><div class="row"><input type="date" name="due" value="${pre.due_date || ''}">
+            ${shortcut('Hoy', 'hoy')}${shortcut('Mañana', 'mañana')}${shortcut('+7d', '+7d')}${shortcut('✕', '')}</div></label>
+        </div>
+        <label class="f"><span>Prioridad</span><div class="nt-seg" id="ntPrio">${PRI.map((p) => `<button type="button" class="prio-${p} ${p === prio ? 'on' : ''}" data-v="${p}">${PL[p]}</button>`).join('')}</div></label>
+        <label class="f"><span>Estado</span><div class="nt-seg" id="ntStatus">${STATUSES.map((s) => `<button type="button" class="st-${s} ${s === status ? 'on' : ''}" data-v="${s}">${SL[s]}</button>`).join('')}</div></label>
+        <label class="f"><span>Etiquetas (separadas por coma)</span><input name="tags" value="${esc(pre.tags.join(', '))}" placeholder="ej: alertas, prod"></label>
+        <label class="f"><span>Descripción (Markdown · [[Página]] enlaza la wiki)</span><textarea name="description" rows="4" placeholder="Contexto, comandos, criterios de término…"></textarea></label>
+        <label class="f"><span>Checklist (un paso por línea)</span><textarea name="checklist" rows="3" placeholder="Paso 1&#10;Paso 2"></textarea></label>
+        <label class="row small" style="gap:6px"><input type="checkbox" name="another"> Crear otra después de esta</label>
+        <span class="small muted"><kbd>Enter</kbd> en un campo de texto o <kbd>Ctrl Enter</kbd> crea la tarea · <kbd>Esc</kbd> cancela</span>`,
+      onOpen: (m) => {
+        const segs = (id: string) => $$(`#${id} button`, m).forEach((b) => b.addEventListener('click', () => $$(`#${id} button`, m).forEach((x) => x.classList.toggle('on', x === b))));
+        segs('ntPrio'); segs('ntStatus');
+        $$('[data-due]', m).forEach((b) => b.addEventListener('click', () => { $<HTMLInputElement>('[name=due]', m).value = b.dataset.due ? parseDate(b.dataset.due)! : ''; }));
+        setTimeout(() => $<HTMLInputElement>('#ntTitle', m).focus(), 0);
+      },
       onOk: async (m) => {
-        const data = parseQuick($<HTMLInputElement>('[name=t]', m).value);
-        if (!data.title) throw new Error('Falta el título');
-        if (!data.project && project) data.project = project;
-        const t = await api('/api/tasks', { method: 'POST', json: { ...data, status } });
-        tasks.push(t); render(); openTask(t.id);
+        const f = new FormData($('form', m) as HTMLFormElement);
+        const titleV = String(f.get('title') || '').trim();
+        if (!titleV) { $<HTMLInputElement>('#ntTitle', m).focus(); throw new Error('Falta el título'); }
+        const proj = String(f.get('project') || '').trim();
+        const data: any = {
+          title: titleV, status: $('#ntStatus .on', m).dataset.v, priority: $('#ntPrio .on', m).dataset.v,
+          due_date: String(f.get('due') || '') || null,
+          tags: String(f.get('tags') || '').split(',').map((s) => s.trim().replace(/^[+#]/, '')).filter(Boolean),
+          description: String(f.get('description') || '').trim(),
+          checklist: String(f.get('checklist') || '').split('\n').map((s) => s.replace(/^\s*[-*]\s*(\[ \]\s*)?/, '').trim()).filter(Boolean).map((text) => ({ text, done: false })),
+        };
+        if (proj) data.project = proj;
+        const t = await api('/api/tasks', { method: 'POST', json: data });
+        tasks.push(t);
+        if (proj && !projects.some((p) => p.name === t.project)) projects = await api('/api/projects');
+        render(); toast(`Creada #${t.id}: ${t.title}`, 'ok');
+        if (f.get('another')) setTimeout(() => newTaskDialog(data.status, proj || null), 0);
+        else openTask(t.id);
       },
     });
   }
+  const quickTask = (status: string, project: string | null) => newTaskDialog(status, project);
+  $('#newTask').onclick = () => newTaskDialog();
 
   /* ───── panel de detalle ───── */
   async function openTask(id: number) {
@@ -540,7 +593,8 @@ import Base from '../layouts/Base.astro';
     if (document.querySelector('.modal')) return;
     if (e.key === 'Escape' && !typing && openId) closeDrawer();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'n') { e.preventDefault(); qadd.focus(); }
+    if (e.key === 'n') { e.preventDefault(); newTaskDialog(); }
+    if (e.key === 'q') { e.preventDefault(); qadd.focus(); }
     if (e.key === '/') { e.preventDefault(); $<HTMLInputElement>('#filter').focus(); }
   });
 
@@ -548,6 +602,6 @@ import Base from '../layouts/Base.astro';
   const params = new URLSearchParams(location.search);
   load().then(() => {
     if (params.get('t')) openTask(+params.get('t')!);
-    if (params.get('nueva')) qadd.focus();
+    if (params.get('nueva')) { history.replaceState(null, '', '/tareas'); newTaskDialog(); }
   });
 </script>
