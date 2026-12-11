@@ -18,7 +18,9 @@ import Base from '../layouts/Base.astro';
         <div class="pcs"></div>
         <svg class="arrows" viewBox="0 0 800 800" preserveAspectRatio="none">
           <defs>
-            <marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+            <marker id="ah-hint" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8dff3a" /></marker>
+            <marker id="ah-played" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffb000" /></marker>
+            <marker id="ah-bad" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff4f6d" /></marker>
           </defs>
         </svg>
         <canvas class="fx"></canvas>
@@ -46,7 +48,9 @@ import Base from '../layouts/Base.astro';
         <button class="mini" data-nav="end" title="Actual (End)"><span data-ic="chevR"></span><span data-ic="chevR"></span></button>
         <span class="sp"></span><span class="small muted" id="opening"></span>
       </div>
+      <div id="coach" hidden></div>
       <div id="moves" class="scroll-y"></div>
+      <div class="anal"><button class="mini" id="analyzeAll" title="Stockfish revisa todas las jugadas y marca errores "><span data-ic="activity"></span>Analizar partida</button><span class="small muted" id="analProg"></span></div>
     </div>
     <div class="captured" id="capBot"></div>
     <div class="player" id="pBot"></div>
@@ -139,6 +143,23 @@ import Base from '../layouts/Base.astro';
   .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
   .arrows line { stroke-width: 14; stroke-linecap: round; opacity: .85; stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: drawA .5s ease-out forwards; filter: drop-shadow(0 0 6px currentColor); }
   .arrows .hint { color: var(--neon); stroke: var(--neon); }
+  .arrows .played { color: var(--warn); stroke: var(--warn); opacity: .7; stroke-width: 11; }
+  .arrows .bad { color: var(--bad); stroke: var(--bad); opacity: .75; stroke-width: 11; }
+  #coach { padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; display: flex; flex-direction: column; gap: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--qc, var(--accent2)) 14%, transparent), transparent 70%); border-left: 3px solid var(--qc, var(--accent2)); }
+  #coach .q { font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--qc, var(--accent2)); text-shadow: 0 0 10px color-mix(in srgb, var(--qc, var(--accent2)) 60%, transparent); display: flex; align-items: center; gap: 8px; }
+  #coach .q .ev { margin-left: auto; font-size: 11px; letter-spacing: 0; color: var(--muted); text-shadow: none; font-weight: 600; }
+  #coach .cmp { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 10px; align-items: center; }
+  #coach .k { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  #coach .k i { width: 14px; height: 3px; display: inline-block; border-radius: 2px; }
+  #coach .san { font-weight: 800; font-size: 14px; }
+  #coach .pv { color: var(--muted); font-size: 11px; }
+  #coach .scan2 { height: 2px; background: linear-gradient(90deg, transparent, var(--accent2), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: coachScan 1s linear infinite; }
+  @keyframes coachScan { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+  .anal { display: flex; align-items: center; gap: 8px; padding: 6px; border-top: 1px solid var(--border); }
+  .mv .m sup { font-weight: 800; margin-left: 2px; font-size: 10px; vertical-align: super; }
+  .mv .m.q-best sup, .mv .m.q-good sup { color: var(--neon); } .mv .m.q-inacc sup { color: #ffd84d; }
+  .mv .m.q-mist sup { color: var(--warn); } .mv .m.q-blun sup { color: var(--bad); }
+  .mv .m.q-blun { color: var(--bad); } .mv .m.q-mist { color: var(--warn); }
   @keyframes drawA { to { stroke-dashoffset: 0; } }
   canvas.fx { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); pointer-events: none; z-index: 7; }
   .flash { position: absolute; inset: 0; pointer-events: none; z-index: 9; display: flex; align-items: center; justify-content: center; }
@@ -277,6 +298,113 @@ import Base from '../layouts/Base.astro';
   let engine: Engine | null = null, analyst: Engine | null = null;
   const getEngine = () => (engine ??= new Engine());
   const getAnalyst = () => (analyst ??= new Engine());
+  let coachEng: Engine | null = null;
+  const getCoach = () => (coachEng ??= new Engine());
+
+  /* ───────── analista de repaso: tu jugada vs. la mejor ───────── */
+  type Ev = { best: string; pv: string[]; cp: number; mate: number | null; depth: number };   // cp desde blancas
+  const evCache = new Map<string, Ev>();
+  const notes = new Map<number, Quality>();
+  type Quality = { key: string; label: string; sym: string; color: string };
+  const Q: Record<string, Quality> = {
+    best: { key: 'best', label: 'Mejor jugada', sym: '', color: '#8dff3a' },
+    good: { key: 'good', label: 'Buena jugada', sym: '', color: '#3ee8c4' },
+    inacc: { key: 'inacc', label: 'Imprecisión', sym: '?!', color: '#ffd84d' },
+    mist: { key: 'mist', label: 'Error', sym: '?', color: '#ffb000' },
+    blun: { key: 'blun', label: 'Error grave', sym: '??', color: '#ff4f6d' },
+    forced: { key: 'forced', label: 'Única jugada', sym: '', color: '#3ee8c4' },
+  };
+  const toCp = (e: Ev) => (e.mate != null ? Math.sign(e.mate || 1) * (10000 - Math.abs(e.mate) * 100) : e.cp);
+  const fmtEv = (e: Ev) => (Math.abs(e.cp) >= 10000 ? '#' : e.mate != null ? `M${e.mate > 0 ? '' : '-'}${Math.abs(e.mate)}` : `${e.cp > 0 ? '+' : ''}${(e.cp / 100).toFixed(1)}`);
+
+  async function evalFen(fen: string, depth = 14, movetime = 1500): Promise<Ev> {
+    const hit = evCache.get(fen); if (hit && hit.depth >= depth - 2) return hit;
+    const c = new Chess(fen), sign = c.turn() === 'w' ? 1 : -1;
+    let ev: Ev;
+    if (c.isCheckmate()) ev = { best: '', pv: [], cp: c.turn() === 'w' ? -10000 : 10000, mate: null, depth: 99 };
+    else if (c.isGameOver()) ev = { best: '', pv: [], cp: 0, mate: null, depth: 99 };
+    else {
+      const r = await getCoach().go(fen, { depth, movetime });
+      const sc = r.score;
+      ev = { best: r.best, pv: sc?.pv || [r.best], cp: (sc?.cp ?? 0) * sign, mate: sc?.mate != null ? sc.mate * sign : null, depth: sc?.depth ?? depth };
+    }
+    evCache.set(fen, ev);
+    return ev;
+  }
+  function classify(m: Move, before: Ev, after: Ev): Quality {
+    if (new Chess(m.before).moves().length === 1) return Q.forced;
+    if (before.best && m.lan === before.best) return Q.best;
+    const s = m.color === 'w' ? 1 : -1, clamp = (x: number) => Math.max(-1500, Math.min(1500, x));
+    const loss = clamp(toCp(before) * s) - clamp(toCp(after) * s);
+    if (after.mate != null && Math.sign(after.mate) === -s && (before.mate == null || Math.sign(before.mate) !== -s)) return Q.blun;
+    if (loss <= 25) return Q.best;
+    if (loss <= 60) return Q.good;
+    if (loss <= 130) return Q.inacc;
+    if (loss <= 280) return Q.mist;
+    return Q.blun;
+  }
+  const uciSan = (fen: string, uci: string) => { try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined }).san; } catch { return uci; } };
+  const pvSan = (fen: string, pv: string[], n = 5) => {
+    const c = new Chess(fen), out: string[] = [];
+    for (const u of pv.slice(0, n)) { try { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); out.push((m.color === 'w' ? `${c.moveNumber()}. ` : !out.length ? `${c.moveNumber() - 1}… ` : '') + m.san); } catch { break; } }
+    return out.join(' ');
+  };
+
+  let coachGen = 0;
+  async function coach() {
+    const box = $('#coach'), my = ++coachGen;
+    const h = history();
+    if (!game || live() || !viewPly) { box.hidden = true; return; }
+    const m = h[viewPly - 1], mine = m.color === game.player_color;
+    box.hidden = false; box.style.removeProperty('--qc');
+    box.innerHTML = `<div class="q">${ic('activity')}Analizando ${esc(m.san)}…</div><div class="scan2"></div>`;
+    try {
+      const before = await evalFen(m.before); if (my !== coachGen) return;
+      const after = await evalFen(m.after); if (my !== coachGen) return;
+      const q = classify(m, before, after); notes.set(viewPly, q); renderMoves();
+      const bestSan = before.best ? uciSan(m.before, before.best) : '';
+      const same = !before.best || m.lan === before.best;
+      box.style.setProperty('--qc', q.color);
+      box.innerHTML = `<div class="q">${ic(q.key === 'best' || q.key === 'good' || q.key === 'forced' ? 'check' : 'alert')}${q.label}${q.sym ? ` ${q.sym}` : ''}<span class="ev">${fmtEv(before)} → ${fmtEv(after)}</span></div>
+        <div class="cmp">
+          <span class="k"><i style="background:${same ? '#8dff3a' : q.color}"></i>${mine ? 'Tu jugada' : 'Stockfish jugó'}</span><span class="san">${esc(m.san)}</span><span></span>
+          ${same ? '' : `<span class="k"><i style="background:#8dff3a"></i>Mejor</span><span class="san" style="color:var(--neon)">${esc(bestSan)}</span><button class="mini ghost" id="showBest" title="Ver la línea en el tablero">${ic('eye')}</button>
+          <span></span><span class="pv" style="grid-column: span 2">${esc(pvSan(m.before, before.pv))}</span>`}
+        </div>`;
+      clearArrows();
+      if (!same) { arrow(m.from, m.to, q.key === 'blun' || q.key === 'mist' ? 'bad' : 'played'); arrow(before.best.slice(0, 2), before.best.slice(2, 4), 'hint'); }
+      else arrow(m.from, m.to, 'hint');
+      $('#showBest', box)?.addEventListener('click', () => {
+        const c = new Chess(m.before), mv = c.move({ from: before.best.slice(0, 2), to: before.best.slice(2, 4), promotion: before.best[4] || undefined });
+        if (fxOn()) { const a = centerOf(mv.from), b = centerOf(mv.to); fx.trail(a.x, a.y, b.x, b.y, C_OK, 40); fx.ring(b.x, b.y, C_OK, b.s, 40, 2.5); }
+      });
+    } catch (e) { if (my === coachGen) box.innerHTML = `<div class="small t-bad">No se pudo analizar: ${esc(String(e))}</div>`; }
+  }
+
+  let analyzing = false;
+  async function analyzeAll() {
+    if (!game || analyzing) return;
+    const h = history(); if (!h.length) return;
+    analyzing = true; const btn = $<HTMLButtonElement>('#analyzeAll'), prog = $('#analProg'); btn.disabled = true;
+    const tally: Record<string, number> = {};
+    try {
+      for (let i = 0; i < h.length; i++) {
+        if (game.id !== gameIdAt) break;
+        prog.textContent = `${i + 1}/${h.length}`;
+        const m = h[i], before = await evalFen(m.before, 13, 900), after = await evalFen(m.after, 13, 900);
+        const q = classify(m, before, after); notes.set(i + 1, q);
+        if (m.color === game.player_color) tally[q.key] = (tally[q.key] || 0) + 1;
+        renderMoves();
+      }
+      const mineN = h.filter((m) => m.color === game!.player_color).length;
+      const acc = mineN ? Math.round((((tally.best || 0) + (tally.forced || 0)) * 100 + (tally.good || 0) * 85 + (tally.inacc || 0) * 55 + (tally.mist || 0) * 25) / mineN) : 0;
+      prog.innerHTML = `precisión <b class="t-ok">${acc}%</b> · <span style="color:#ffd84d">${tally.inacc || 0}?!</span> <span class="t-warn">${tally.mist || 0}?</span> <span class="t-bad">${tally.blun || 0}??</span>`;
+      if (live()) setView(0); else coach();
+    } catch (e) { fail(e); prog.textContent = ''; }
+    finally { analyzing = false; btn.disabled = false; }
+  }
+  let gameIdAt = 0;
+  $('#analyzeAll').onclick = analyzeAll;
 
   /* ───────── utilidades de casillas ───────── */
   const sqCR = (sq: string) => { const f = FILES.indexOf(sq[0]), r = +sq[1]; return orient === 'w' ? { c: f, r: 8 - r } : { c: 7 - f, r: r - 1 }; };
@@ -418,7 +546,7 @@ import Base from '../layouts/Base.astro';
     const len = Math.hypot(x2 - x1, y2 - y1), k = (len - 30) / len;
     const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     l.setAttribute('x1', String(x1)); l.setAttribute('y1', String(y1)); l.setAttribute('x2', String(x1 + (x2 - x1) * k)); l.setAttribute('y2', String(y1 + (y2 - y1) * k));
-    l.setAttribute('class', cls); l.setAttribute('marker-end', 'url(#ah)');
+    l.setAttribute('class', cls); l.setAttribute('marker-end', `url(#ah-${cls})`);
     arrowsEl.append(l);
   }
 
@@ -467,7 +595,8 @@ import Base from '../layouts/Base.astro';
     const h = history(), cur = live() ? h.length : viewPly!;
     let html = '';
     for (let i = 0; i < h.length; i += 2) {
-      html += `<div class="mv"><span class="no">${i / 2 + 1}.</span><span class="m ${cur === i + 1 ? 'cur' : ''}" data-ply="${i + 1}">${esc(h[i].san)}</span>${h[i + 1] ? `<span class="m ${cur === i + 2 ? 'cur' : ''}" data-ply="${i + 2}">${esc(h[i + 1].san)}</span>` : '<span></span>'}</div>`;
+      const cell = (k: number) => { const n = notes.get(k); return `<span class="m ${cur === k ? 'cur' : ''} ${n ? `q-${n.key}` : ''}" data-ply="${k}" ${n ? `title="${n.label}"` : ''}>${esc(h[k - 1].san)}${n?.sym ? `<sup>${n.sym}</sup>` : ''}</span>`; };
+      html += `<div class="mv"><span class="no">${i / 2 + 1}.</span>${cell(i + 1)}${h[i + 1] ? cell(i + 2) : '<span></span>'}</div>`;
     }
     $('#moves').innerHTML = html || '<div class="small muted" style="padding:8px">Sin jugadas aún.</div>';
     $('#moves .cur')?.scrollIntoView({ block: 'nearest' });
@@ -708,7 +837,7 @@ import Base from '../layouts/Base.astro';
     viewPly = ply; select(null);
     if (Math.abs(from - to) === 1) animateMove(h[Math.min(from, to)], to < from);
     else { renderPieces(); }
-    renderMarks(); markMine(); renderCaptured(); renderMoves(); clearArrows(); analyse();
+    renderMarks(); markMine(); renderCaptured(); renderMoves(); clearArrows(); analyse(); coach();
   }
   $('#moves').addEventListener('click', (e) => { const m = (e.target as HTMLElement).closest('[data-ply]') as HTMLElement; if (m) setView(+m.dataset.ply!); });
   $$('[data-nav]').forEach((b) => b.addEventListener('click', () => navTo(b.dataset.nav!)));
@@ -792,7 +921,7 @@ import Base from '../layouts/Base.astro';
   }
   function start(g: Game, fresh = false) {
     gen++; thinking = false; stopTick(); engine?.stop();
-    game = g; chess = new Chess();
+    game = g; chess = new Chess(); gameIdAt = g.id; notes.clear(); coachGen++; $('#coach').hidden = true; $('#analProg').textContent = '';
     if (g.pgn) { try { chess.loadPgn(g.pgn); } catch { if (g.fen) chess.load(g.fen); } }
     orient = g.player_color; viewPly = null; selected = null; targets = [];
     clocks = { w: g.clock_w ?? g.time_base * 1000, b: g.clock_b ?? g.time_base * 1000 };
