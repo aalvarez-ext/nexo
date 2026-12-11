@@ -149,6 +149,24 @@ def tasks_archive_done(days: int = 0):
         return {"archived": cur.rowcount}
 
 
+@app.get("/api/tags")
+def tags_list():
+    with db.tx() as con:
+        return core.list_tags(con)
+
+
+@app.post("/api/tags/rename")
+def tags_rename(data: dict = Body(...)):
+    with db.tx() as con:
+        return {"tasks": core.rename_tag(con, data.get("from", ""), data.get("to", ""))}
+
+
+@app.post("/api/tags/delete")
+def tags_delete(data: dict = Body(...)):
+    with db.tx() as con:
+        return {"tasks": core.delete_tag(con, data.get("name", ""))}
+
+
 # ───────────── wiki ─────────────
 
 @app.get("/api/wiki")

@@ -157,6 +157,52 @@ def add_task_log(con, task_id: int, text: str, kind: str = "nota") -> dict:
     return db.row(con.execute("SELECT * FROM task_log WHERE id = ?", (cur.lastrowid,)).fetchone())
 
 
+# ───────────── etiquetas de tareas ─────────────
+
+def list_tags(con) -> list[dict]:
+    """Etiquetas usadas en tareas (incluye archivadas) con su conteo."""
+    return db.rows(con.execute(
+        """SELECT j.value AS name, COUNT(*) AS total, SUM(t.archived = 0) AS active
+           FROM tasks t, json_each(t.tags) j GROUP BY j.value ORDER BY lower(j.value), j.value"""))
+
+
+def _clean_tag(tag: str) -> str:
+    return (tag or "").strip().lstrip("+#").strip()
+
+
+def _retag(con, old: str, fn) -> int:
+    """Aplica fn(lista) a las tareas que tienen `old` (sin distinguir mayúsculas)."""
+    rows = con.execute(
+        "SELECT id, tags FROM tasks WHERE EXISTS (SELECT 1 FROM json_each(tasks.tags) j WHERE lower(j.value) = lower(?))",
+        (old,)).fetchall()
+    ts = db.now()
+    for r in rows:
+        tags = fn(json.loads(r["tags"] or "[]"))
+        seen, out = set(), []
+        for g in tags:
+            if g.lower() not in seen:
+                seen.add(g.lower()); out.append(g)
+        con.execute("UPDATE tasks SET tags = ?, updated_at = ? WHERE id = ?", (json.dumps(out, ensure_ascii=False), ts, r["id"]))
+    return len(rows)
+
+
+def rename_tag(con, old: str, new: str) -> int:
+    """Renombra una etiqueta en todas las tareas; si `new` ya existe, las fusiona."""
+    old, new = _clean_tag(old), _clean_tag(new)
+    if not old or not new:
+        raise Invalid("la etiqueta no puede quedar vacía")
+    if "," in new:
+        raise Invalid("la etiqueta no puede contener comas")
+    return _retag(con, old, lambda tags: [new if g.lower() == old.lower() else g for g in tags])
+
+
+def delete_tag(con, tag: str) -> int:
+    tag = _clean_tag(tag)
+    if not tag:
+        raise Invalid("etiqueta vacía")
+    return _retag(con, tag, lambda tags: [g for g in tags if g.lower() != tag.lower()])
+
+
 # ───────────── wiki ─────────────
 
 PAGE_LIST = """SELECT w.id, w.slug, w.title, w.kind, w.tags, w.summary, w.pinned, w.created_at, w.updated_at,

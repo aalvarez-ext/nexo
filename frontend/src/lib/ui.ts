@@ -126,7 +126,9 @@ export function dialog(opts: { title: string; icon?: string; body: string; ok?: 
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(null); }
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) { e.preventDefault(); ok(); }
+      // data-own-enter: el campo maneja su propio Enter (no envía el diálogo)
+      if (e.key === 'Enter' && !(e.target as HTMLElement).closest?.('[data-own-enter]') &&
+          (e.ctrlKey || e.metaKey || (e.target as HTMLElement).tagName === 'INPUT')) { e.preventDefault(); ok(); }
     };
     document.addEventListener('keydown', onKey, true);
     m.addEventListener('mousedown', (e) => { if (e.target === m) close(null); });

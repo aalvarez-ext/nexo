@@ -18,7 +18,7 @@ import Base from '../layouts/Base.astro';
     <h3 class="sec-h" style="margin-top:16px"><span data-ic="flag"></span>Prioridad</h3>
     <div id="prioList" class="row wrap"></div>
 
-    <h3 class="sec-h" style="margin-top:16px"><span data-ic="tag"></span>Etiquetas</h3>
+    <h3 class="sec-h" style="margin-top:16px"><span data-ic="tag"></span>Etiquetas<span class="sp"></span><button class="mini ghost" id="manageTags" title="Renombrar, fusionar o eliminar etiquetas"><span data-ic="edit"></span></button></h3>
     <datalist id="tagDl"></datalist>
     <div id="tagList" class="row wrap"></div>
 
@@ -57,6 +57,12 @@ import Base from '../layouts/Base.astro';
   .proj .ed { opacity: 0; padding: 0 4px; border: 0; background: none; }
   .proj:hover .ed { opacity: 1; }
   .chip { cursor: pointer; user-select: none; }
+  .tm { display: flex; flex-direction: column; gap: 10px; }
+  .tm-list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; }
+  .tm-row { display: grid; grid-template-columns: minmax(110px, 1fr) 70px minmax(140px, 1.3fr) auto auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 4px; }
+  .tm-row:hover { background: var(--bg3); }
+  .tm-row .tag { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tm-row [data-ren] { min-width: 120px; justify-content: center; }
   .chip.on { color: var(--fg); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 14%, transparent); }
   #center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .cta { background: var(--neon); border: 1px solid var(--neon); color: #12081c; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: 13px;
@@ -261,6 +267,66 @@ import Base from '../layouts/Base.astro';
   $('#compact').addEventListener('change', (e) => { st.compact = (e.target as HTMLInputElement).checked; save(); render(); });
   $('#filter').addEventListener('input', () => render());
   $('#addProj').onclick = () => editProject();
+  $('#manageTags').onclick = () => manageTags();
+
+  /* ───── gestor de etiquetas ───── */
+  async function manageTags() {
+    let tags: { name: string; total: number; active: number }[] = [];
+    let root: HTMLElement;
+    const refresh = async () => {
+      tags = await api('/api/tags');
+      const groups = new Map<string, typeof tags>();
+      tags.forEach((g) => { const k = lc(g.name); groups.set(k, [...(groups.get(k) || []), g]); });
+      const dups = [...groups.values()].filter((g) => g.length > 1);
+      const body = $('.tm', root);
+      body.innerHTML = (dups.length ? `<div class="note">${ic('alert')} Posibles duplicados:<br>${dups.map((g) => {
+          const best = [...g].sort((a, b) => b.total - a.total)[0].name;
+          return `<span class="row wrap" style="gap:6px;margin-top:4px">${g.map((x) => `<span class="tag">+${esc(x.name)} <span class="muted">${x.total}</span></span>`).join('')}
+            <button type="button" class="mini primary" data-merge="${esc(JSON.stringify(g.map((x) => x.name)))}" data-to="${esc(best)}">${ic('layers')}Unificar como «${esc(best)}»</button></span>`; }).join('')}</div>` : '')
+        + (tags.length ? `<div class="tm-list">${tags.map((g) => `<div class="tm-row" data-name="${esc(g.name)}">
+            <span class="tag c" style="--c:var(--accent2)">+${esc(g.name)}</span>
+            <span class="small muted tm-n" data-tip="${g.total - g.active ? `${g.active} activas, ${g.total - g.active} archivadas` : 'tareas que la usan'}">${g.total} ${g.total === 1 ? 'tarea' : 'tareas'}</span>
+            <input type="text" class="tm-in" data-own-enter value="${esc(g.name)}" spellcheck="false" placeholder="nuevo nombre">
+            <button type="button" class="mini" data-ren disabled>${ic('save')}Renombrar</button>
+            <button type="button" class="mini ghost danger" data-del data-tip="Quitar de todas las tareas">${ic('trash')}</button></div>`).join('')}</div>`
+          : `<div class="empty">${ic('tag')}<div>Aún no hay etiquetas.</div></div>`);
+      $$('.tm-row', body).forEach((row) => {
+        const name = row.dataset.name!, inp = $<HTMLInputElement>('.tm-in', row), btn = $<HTMLButtonElement>('[data-ren]', row);
+        const upd = () => {
+          const v = inp.value.trim().replace(/^[+#]/, '');
+          btn.disabled = !v || v === name;
+          const target = tags.find((x) => x.name !== name && lc(x.name) === lc(v));
+          btn.innerHTML = target ? `${ic('layers')}Fusionar con «${esc(target.name)}»` : `${ic('save')}Renombrar`;
+          btn.classList.toggle('primary', !btn.disabled);
+        };
+        inp.addEventListener('input', upd);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!btn.disabled) btn.click(); } });
+        btn.addEventListener('click', () => rename([name], inp.value.trim().replace(/^[+#]/, '')));
+        $('[data-del]', row).addEventListener('click', async () => {
+          const g = tags.find((x) => x.name === name)!;
+          if (!(await confirmDlg('Quitar etiqueta', `¿Quitar «${name}» de ${g.total} ${g.total === 1 ? 'tarea' : 'tareas'}? Las tareas no se borran.`, 'Quitar'))) return;
+          try { await api('/api/tags/delete', { method: 'POST', json: { name } }); st.tags = st.tags.filter((x) => lc(x) !== lc(name)); save(); toast(`Etiqueta «${name}» quitada`, 'ok'); await after(); } catch (e) { fail(e); }
+        });
+      });
+      $$('[data-merge]', body).forEach((b) => b.addEventListener('click', () => rename(JSON.parse(b.dataset.merge!), b.dataset.to!)));
+    };
+    const rename = async (from: string[], to: string) => {
+      if (!to) return toast('El nombre no puede quedar vacío', 'bad');
+      try {
+        let n = 0;
+        for (const f of from) if (f !== to) n += (await api('/api/tags/rename', { method: 'POST', json: { from: f, to } })).tasks;
+        // los filtros activos siguen a la etiqueta renombrada
+        if (st.tags.some((x) => from.some((f) => lc(f) === lc(x)))) { st.tags = [...new Set([...st.tags.filter((x) => !from.some((f) => lc(f) === lc(x))), to])]; save(); }
+        toast(`«${from.join('», «')}» → «${to}» en ${n} ${n === 1 ? 'tarea' : 'tareas'}`, 'ok');
+        await after();
+      } catch (e) { fail(e); }
+    };
+    const after = async () => { await load(); await refresh(); if (openId) openTask(openId); };
+    await dialog({ title: 'Gestionar etiquetas', icon: 'tag', ok: 'Listo', width: 'min(680px, 94vw)',
+      body: `<div class="small muted">Renombra una etiqueta en todas las tareas (incluidas las archivadas). Si le das el nombre de otra existente, se fusionan.</div><div class="tm"></div>`,
+      onOpen: (m) => { root = m; refresh().catch(fail); },
+      onOk: () => true });
+  }
   $('#archiveDone').onclick = async () => {
     try { const r = await api('/api/tasks/archive-done?days=7', { method: 'POST' }); toast(`${r.archived} tareas archivadas`, 'ok'); load(); } catch (e) { fail(e); }
   };
