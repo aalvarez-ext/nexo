@@ -256,3 +256,4 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--fg); -webkit-box-shadow:
 .ui-opt .cnt { margin-left: auto; padding-left: 14px; color: var(--muted); font-size: 11px; }
 .ui-hint { padding: 3px 8px 5px; font-size: 10.5px; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 3px; }
 .ui-hint kbd { font-size: 9.5px; padding: 0 3px; }
+.empty button .ic { width: 1.15em; height: 1.15em; filter: none; color: inherit; }

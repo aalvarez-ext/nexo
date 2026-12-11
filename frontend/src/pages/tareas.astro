@@ -190,12 +190,38 @@ import Base from '../layouts/Base.astro';
 
   const projColor = (name: string | null) => projects.find((p) => p.name === name)?.color || 'var(--muted)';
 
+  const lc = (x: string) => x.toLowerCase();
+  const hasTag = (t: Task, g: string) => t.tags.some((x) => lc(x) === lc(g));
+  // Quita de los filtros guardados las etiquetas/proyectos que ya no existen (p. ej. tras renombrar)
+  // y adopta la forma actual de una etiqueta si solo cambió mayúsculas/minúsculas.
+  function pruneFilters() {
+    if (archivedMode) return;
+    const tagSet = new Map<string, string>();
+    tasks.forEach((t) => t.tags.forEach((g) => { if (!tagSet.has(lc(g))) tagSet.set(lc(g), g); }));
+    const names = new Set([...projects.map((p) => p.name), '—']);
+    const tags = [...new Set(st.tags.map((g) => tagSet.get(lc(g))).filter(Boolean) as string[])];
+    const projs = st.projects.filter((x) => names.has(x));
+    if (tags.length !== st.tags.length || tags.some((g, i) => g !== st.tags[i]) || projs.length !== st.projects.length) {
+      st.tags = tags; st.projects = projs; save();
+    }
+  }
+  /** Etiquetas escritas → sin duplicados y con la forma de las etiquetas que ya existen. */
+  function canonicalTags(raw: string) {
+    const known = new Map<string, string>();
+    tasks.forEach((t) => t.tags.forEach((g) => { if (!known.has(lc(g))) known.set(lc(g), g); }));
+    const out = new Map<string, string>();
+    raw.split(',').map((x) => x.trim().replace(/^[+#]/, '')).filter(Boolean).forEach((g) => { if (!out.has(lc(g))) out.set(lc(g), known.get(lc(g)) || g); });
+    return [...out.values()];
+  }
+  const anyFilter = () => st.projects.length + st.prios.length + st.tags.length > 0 || !!$<HTMLInputElement>('#filter').value.trim();
+  function clearFilters() { st.projects = []; st.prios = []; st.tags = []; $<HTMLInputElement>('#filter').value = ''; save(); render(); }
+
   function filtered() {
     const q = ($<HTMLInputElement>('#filter').value || '').toLowerCase().trim();
     return tasks.filter((t) =>
       (!st.projects.length || st.projects.includes(t.project || '—')) &&
       (!st.prios.length || st.prios.includes(t.priority)) &&
-      (!st.tags.length || st.tags.every((g) => t.tags.includes(g))) &&
+      (!st.tags.length || st.tags.every((g) => hasTag(t, g))) &&
       (!q || t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q) || t.tags.some((g) => g.toLowerCase().includes(q)) || `#${t.id}` === q));
   }
 
@@ -213,7 +239,7 @@ import Base from '../layouts/Base.astro';
     tasks.forEach((t) => t.tags.forEach((g) => { tagCount[g] = (tagCount[g] || 0) + 1; }));
     $('#tagDl').innerHTML = Object.entries(tagCount).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([g, n]) => `<option value="${esc(g)}" label="${n} ${n === 1 ? 'tarea' : 'tareas'}">`).join('');
-    $('#tagList').innerHTML = tags.map((g) => `<span class="tag chip ${st.tags.includes(g) ? 'on' : ''}" data-tg="${esc(g)}">+${esc(g)}</span>`).join('') || '<span class="small muted">—</span>';
+    $('#tagList').innerHTML = tags.map((g) => `<span class="tag chip ${st.tags.some((x) => lc(x) === lc(g)) ? 'on' : ''}" data-tg="${esc(g)}">+${esc(g)}</span>`).join('') || '<span class="small muted">—</span>';
     $$('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === st.view));
     $<HTMLInputElement>('#lanes').checked = st.lanes;
     $<HTMLInputElement>('#compact').checked = st.compact;
@@ -301,11 +327,13 @@ import Base from '../layouts/Base.astro';
 
   /* ───── vistas ───── */
   function render() {
+    pruneFilters();
     renderSide();
     const ts = filtered();
     const open = ts.filter((t) => t.status !== 'done').length;
     const overdue = ts.filter((t) => t.status !== 'done' && t.due_date && t.due_date < todayISO()).length;
-    $('#stats').innerHTML = `${ts.length} tareas · ${open} abiertas${overdue ? ` · <span class="t-bad">${overdue} vencidas</span>` : ''}${archivedMode ? ' · <span class="t-warn">ARCHIVADAS</span>' : ''}`;
+    $('#stats').innerHTML = `${ts.length} tareas · ${open} abiertas${overdue ? ` · <span class="t-bad">${overdue} vencidas</span>` : ''}${archivedMode ? ' · <span class="t-warn">ARCHIVADAS</span>' : ''}${anyFilter() ? ` · <span class="t-warn">filtrado</span> <button class="mini" id="clrF">${ic('x')}Limpiar filtros</button>` : ''}`;
+    $('#clrF')?.addEventListener('click', clearFilters);
     const b = $('#board');
     b.classList.toggle('compact', st.compact);
     const byStatus = (list: Task[], s: string) => list.filter((t) => t.status === s).sort((a, c) => a.position - c.position);
@@ -336,7 +364,9 @@ import Base from '../layouts/Base.astro';
     } else {
       b.innerHTML = `<div class="cols">${STATUSES.map((s) => column(s, byStatus(ts, s), null)).join('')}</div>`;
     }
-    if (!ts.length && !tasks.length) b.innerHTML = `<div class="empty">${ic('kanban')}<div>Sin tareas todavía.<br>Escribe arriba y presiona <b>Enter</b>.</div></div>`;
+    if (!ts.length && !tasks.length) b.innerHTML = `<div class="empty">${ic('kanban')}<div>Sin tareas todavía.<br>Usa <b>Crear nueva tarea</b> o presiona <kbd>n</kbd>.</div></div>`;
+    else if (!ts.length) b.innerHTML = `<div class="empty">${ic('filter')}<div>Ninguna tarea coincide con los filtros activos.<br><button class="primary" id="clrF2">${ic('x')}Limpiar filtros</button></div></div>`;
+    $('#clrF2')?.addEventListener('click', clearFilters);
     icons(b); bindCards(); bindDnD();
   }
 
@@ -477,7 +507,7 @@ import Base from '../layouts/Base.astro';
         const data: any = {
           title: titleV, status: $('#ntStatus .on', m).dataset.v, priority: $('#ntPrio .on', m).dataset.v,
           due_date: String(f.get('due') || '') || null,
-          tags: String(f.get('tags') || '').split(',').map((s) => s.trim().replace(/^[+#]/, '')).filter(Boolean),
+          tags: canonicalTags(String(f.get('tags') || '')),
           description: String(f.get('description') || '').trim(),
           checklist: String(f.get('checklist') || '').split('\n').map((s) => s.replace(/^\s*[-*]\s*(\[ \]\s*)?/, '').trim()).filter(Boolean).map((text) => ({ text, done: false })),
         };
@@ -550,7 +580,7 @@ import Base from '../layouts/Base.astro';
     $('#dProj', d).addEventListener('change', (e) => { const v = (e.target as HTMLInputElement).value.trim(); patch(v ? { project: v } : { project_id: null }); });
     $('#dPrio', d).addEventListener('change', (e) => patch({ priority: (e.target as HTMLSelectElement).value }, false));
     $('#dDue', d).addEventListener('change', (e) => patch({ due_date: (e.target as HTMLInputElement).value || null }, false));
-    $('#dTags', d).addEventListener('change', (e) => patch({ tags: (e.target as HTMLInputElement).value.split(',').map((s) => s.trim().replace(/^\+/, '')).filter(Boolean) }, false));
+    $('#dTags', d).addEventListener('change', (e) => patch({ tags: canonicalTags((e.target as HTMLInputElement).value) }, false));
     const dv = $('#descView', d), de = $('#descEdit', d), ta = $<HTMLTextAreaElement>('#dDesc', d);
     dv.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) return; dv.hidden = true; de.hidden = false; ta.focus(); });
     const saveDesc = () => patch({ description: ta.value });
