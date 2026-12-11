@@ -1,0 +1,287 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Lector" active="leer">
+  <aside id="rside" class="hud" hidden>
+    <div class="seg rtabs"><button data-t="marks" class="on"><span data-ic="bookmark"></span>Marcadores</button><button data-t="outline"><span data-ic="list"></span>Índice</button></div>
+    <div id="marks" class="scroll-y"></div>
+    <div id="outline" class="scroll-y" hidden></div>
+  </aside>
+  <section id="reader" class="hud">
+    <div id="rbar">
+      <a href="/libros" class="mini btn" title="Biblioteca"><span data-ic="chevL"></span></a>
+      <button class="mini" id="side" title="Marcadores e índice (s)"><span data-ic="sidebar"></span></button>
+      <span id="rtitle"></span>
+      <span class="sp"></span>
+      <button class="mini" id="prev" title="Página anterior (←)"><span data-ic="chevL"></span></button>
+      <span class="row small"><input id="pg" type="number" min="1" /> / <span id="np">?</span></span>
+      <button class="mini" id="next" title="Página siguiente (→)"><span data-ic="chevR"></span></button>
+      <span class="sep"></span>
+      <button class="mini" id="zo" title="Alejar (-)"><span data-ic="zoomOut"></span></button>
+      <button class="mini" id="zl" title="Ajustar al ancho (0)"></button>
+      <button class="mini" id="zi" title="Acercar (+)"><span data-ic="zoomIn"></span></button>
+      <button class="mini" id="fitp" title="Página completa">pág.</button>
+      <span class="sep"></span>
+      <button class="mini" id="night" title="Modo nocturno (i)"><span data-ic="moon"></span></button>
+      <button class="mini" id="mark" title="Marcar página (b)"><span data-ic="bookmark"></span>Marcar</button>
+      <button class="mini" id="fs" title="Pantalla completa (f)"><span data-ic="expand"></span></button>
+      <span id="saved" class="small muted" title="Avance guardado"></span>
+    </div>
+    <div class="bar" id="rprog"><i></i></div>
+    <div id="viewer"><div id="pages"></div></div>
+  </section>
+</Base>
+
+<style is:global>
+  #rside { width: 270px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+  .rtabs { display: flex; padding: 8px; }
+  .rtabs button { flex: 1; justify-content: center; border-radius: 0; margin-left: -1px; font-size: 11px; }
+  .rtabs button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; } .rtabs button:last-child { border-radius: 0 4px 4px 0; }
+  #marks, #outline { flex: 1; padding: 0 8px 10px; }
+  .mk { border: 1px solid var(--border); border-left: 2px solid var(--warn); border-radius: 4px; padding: 5px 8px; margin-bottom: 6px; cursor: pointer; font-size: 12px; background: var(--well); }
+  .mk:hover { border-color: var(--warn); }
+  .mk .h { display: flex; gap: 6px; align-items: center; color: var(--warn); font-size: 11px; }
+  .mk .h button { margin-left: auto; opacity: 0; padding: 0 4px; }
+  .mk:hover .h button { opacity: 1; }
+  .mk p { margin: 2px 0 0; font-family: var(--sans); white-space: pre-wrap; }
+  #outline a { display: block; padding: 2px 4px; font-size: 12px; color: var(--fg); cursor: pointer; border-radius: 3px; text-decoration: none; }
+  #outline a:hover { background: var(--bg3); color: var(--accent2); }
+  #outline .ol { padding-left: 12px; }
+  #reader { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #rbar { display: flex; gap: 6px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  #rbar .btn { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 4px; padding: 1px 7px; background: var(--bg2); color: var(--fg); }
+  #rbar .sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+  #rtitle { font-family: var(--sans); font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+  #pg { width: 64px; text-align: right; padding: 1px 6px; }
+  #zl { min-width: 54px; justify-content: center; }
+  #rprog { border-radius: 0; height: 2px; }
+  #viewer { flex: 1; overflow: auto; position: relative; background: rgba(0,0,0,.25); }
+  :root[data-theme="light"] #viewer { background: var(--bg3); }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px; min-width: min-content; }
+  .pp { position: relative; background: #fff; box-shadow: 0 0 0 1px var(--border), 0 4px 18px rgba(0,0,0,.45); flex: none; }
+  .pp canvas { display: block; width: 100%; height: 100%; }
+  .pp .num { position: absolute; bottom: -13px; right: 0; font-size: 10px; color: var(--muted); }
+  .pp.bm::after { content: ""; position: absolute; top: -2px; right: 16px; width: 14px; height: 22px; background: var(--warn); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); filter: drop-shadow(0 0 4px var(--warn)); z-index: 3; }
+  body.night .pp canvas { filter: invert(.88) hue-rotate(180deg) contrast(.95); }
+  body.night .pp { background: #1b1b1b; }
+  #reader:fullscreen { background: var(--bg); }
+  /* capa de texto de pdf.js (selección y copia) */
+  .textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2;
+    --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+  .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+  .textLayer .markedContent { display: contents; }
+  .textLayer span::selection { background: rgba(62,232,196,.35); }
+  .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+</style>
+
+<script>
+  import { $, $$, api, dialog, esc, fail, ic, icons, relTime, store, toast } from '../lib/ui';
+  import { openPdf, pdfjs } from '../lib/pdf';
+
+  const id = +(new URLSearchParams(location.search).get('id') || 0);
+  const viewer = $('#viewer'), pagesEl = $('#pages');
+  let book: any, doc: any, n = 0, zoom = 0, scale = 1, base = { w: 612, h: 792 }, current = 1, lastSaved = 0;
+  const rendered = new Map<number, { task?: any; tl?: any }>();
+  const sizes = new Map<number, { w: number; h: number }>();
+  let marks: any[] = [];
+
+  async function init() {
+    if (!id) { location.href = '/libros'; return; }
+    try { book = await api(`/api/books/${id}`); } catch (e) { fail(e); return; }
+    document.title = `${book.title} · NEXO`;
+    $('#rtitle').textContent = book.title;
+    marks = book.marks; zoom = book.zoom || 0; current = book.current_page || 1; lastSaved = current;
+    document.body.classList.toggle('night', store.get('night', false));
+    $('#rside').hidden = !store.get('readerSide', false);
+    try { doc = await openPdf(`/api/books/${id}/file`); } catch (e) { fail(e); return; }
+    n = doc.numPages; $('#np').textContent = String(n); $<HTMLInputElement>('#pg').max = String(n);
+    const p1 = await doc.getPage(1); const v = p1.getViewport({ scale: 1 }); base = { w: v.width, h: v.height };
+    if (book.pages !== n) api(`/api/books/${id}`, { method: 'PATCH', json: { pages: n } }).catch(() => {});
+    layout();
+    goto(current, false);
+    renderMarks(); loadOutline();
+    viewer.addEventListener('scroll', onScroll, { passive: true });
+    new ResizeObserver(() => { if (zoom === 0) relayout(); }).observe(viewer);
+  }
+
+  function computeScale() {
+    if (zoom > 0) return zoom;
+    const avail = viewer.clientWidth - 40;
+    return zoom === -1 ? Math.min(avail / base.w, (viewer.clientHeight - 32) / base.h) : Math.min(avail / base.w, 3);
+  }
+
+  function layout() {
+    scale = computeScale();
+    $('#zl').textContent = zoom === 0 ? 'ancho' : zoom === -1 ? 'pág.' : Math.round(scale * 100) + '%';
+    $('#zl').title = 'Ajustar al ancho (0)';
+    pagesEl.innerHTML = '';
+    rendered.forEach((r) => r.task?.cancel?.()); rendered.clear();
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i <= n; i++) {
+      const s = sizes.get(i) || base;
+      const d = document.createElement('div');
+      d.className = 'pp' + (marks.some((m) => m.page === i) ? ' bm' : ''); d.dataset.p = String(i);
+      d.style.width = `${Math.floor(s.w * scale)}px`; d.style.height = `${Math.floor(s.h * scale)}px`;
+      d.innerHTML = `<span class="num">${i}</span>`;
+      frag.append(d);
+    }
+    pagesEl.append(frag);
+    io?.disconnect();
+    io = new IntersectionObserver(onVisible, { root: viewer, rootMargin: '150% 0px' });
+    $$('.pp', pagesEl).forEach((d) => io!.observe(d));
+  }
+  function relayout() { const keep = current; layout(); goto(keep, false); }
+
+  let io: IntersectionObserver | null = null;
+  function onVisible(entries: IntersectionObserverEntry[]) {
+    for (const e of entries) {
+      const p = +(e.target as HTMLElement).dataset.p!;
+      if (e.isIntersecting) renderPage(p, e.target as HTMLElement);
+      else unrender(p, e.target as HTMLElement);
+    }
+  }
+
+  async function renderPage(p: number, el: HTMLElement) {
+    if (rendered.has(p)) return;
+    const slot: { task?: any; tl?: any } = {}; rendered.set(p, slot);
+    try {
+      const page = await doc.getPage(p);
+      const vp1 = page.getViewport({ scale: 1 });
+      if (Math.abs(vp1.width - base.w) > 1 || Math.abs(vp1.height - base.h) > 1) {
+        sizes.set(p, { w: vp1.width, h: vp1.height });
+        el.style.width = `${Math.floor(vp1.width * scale)}px`; el.style.height = `${Math.floor(vp1.height * scale)}px`;
+      }
+      const vp = page.getViewport({ scale });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width * dpr); canvas.height = Math.floor(vp.height * dpr);
+      const ctx = canvas.getContext('2d')!;
+      slot.task = page.render({ canvasContext: ctx, canvas, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
+      await slot.task.promise;
+      if (rendered.get(p) !== slot) return;
+      el.querySelector('canvas')?.remove(); el.querySelector('.textLayer')?.remove();
+      el.prepend(canvas);
+      const tl = document.createElement('div'); tl.className = 'textLayer';
+      el.style.setProperty('--scale-factor', String(scale)); el.style.setProperty('--total-scale-factor', String(scale));
+      el.style.setProperty('--scale-round-x', '1px'); el.style.setProperty('--scale-round-y', '1px');
+      el.append(tl);
+      slot.tl = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp });
+      await slot.tl.render().catch(() => {});
+    } catch (e: any) {
+      if (e?.name !== 'RenderingCancelledException') console.warn('página', p, e);
+      if (rendered.get(p) === slot) rendered.delete(p);
+    }
+  }
+  function unrender(p: number, el: HTMLElement) {
+    const r = rendered.get(p); if (!r) return;
+    r.task?.cancel?.(); r.tl?.cancel?.(); rendered.delete(p);
+    el.querySelector('canvas')?.remove(); el.querySelector('.textLayer')?.remove();
+  }
+
+  /* ───── navegación y avance ───── */
+  function pageEl(p: number) { return pagesEl.querySelector<HTMLElement>(`.pp[data-p="${p}"]`); }
+  function goto(p: number, smooth = true) {
+    p = Math.max(1, Math.min(n, p)); const el = pageEl(p); if (!el) return;
+    viewer.scrollTo({ top: el.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' });
+    setCurrent(p);
+  }
+  function setCurrent(p: number) {
+    if (p === current && $<HTMLInputElement>('#pg').value === String(p)) return;
+    current = p; $<HTMLInputElement>('#pg').value = String(p);
+    ($('#rprog i') as HTMLElement).style.width = `${(p / n) * 100}%`;
+    scheduleSave();
+  }
+  let raf = 0;
+  function onScroll() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      const mid = viewer.scrollTop + viewer.clientHeight * 0.35;
+      let lo = 1, hi = n;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pageEl(m)!.offsetTop <= mid) lo = m; else hi = m - 1; }
+      setCurrent(lo);
+    });
+  }
+  let saveT = 0;
+  function scheduleSave() { clearTimeout(saveT); saveT = window.setTimeout(saveProgress, 1200); }
+  async function saveProgress(keepalive = false) {
+    if (!n) return;
+    const body = JSON.stringify({ page: current, pages: n, zoom });
+    try {
+      const r = await fetch(`/api/books/${id}/progress`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive });
+      if (r.ok) { lastSaved = current; $('#saved').innerHTML = `${ic('check')} pág. ${current}`; const b = await r.json(); if (b.status === 'terminado' && book.status !== 'terminado') { book.status = 'terminado'; toast('¡Libro terminado! 🎉', 'ok'); } }
+    } catch { /* se reintenta en el próximo cambio */ }
+  }
+  const flush = () => { if (current !== lastSaved) { clearTimeout(saveT); saveProgress(true); } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
+
+  /* ───── zoom ───── */
+  function setZoom(z: number) { zoom = z; relayout(); scheduleSave(); }
+  const step = (dir: number) => { const s = computeScale(); setZoom(Math.round(Math.max(0.3, Math.min(4, s * (dir > 0 ? 1.15 : 1 / 1.15))) * 100) / 100); };
+  $('#zi').onclick = () => step(1); $('#zo').onclick = () => step(-1); $('#zl').onclick = () => setZoom(0); $('#fitp').onclick = () => setZoom(-1);
+  viewer.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); step(e.deltaY < 0 ? 1 : -1); } }, { passive: false });
+
+  /* ───── controles ───── */
+  $('#prev').onclick = () => goto(current - 1); $('#next').onclick = () => goto(current + 1);
+  $('#pg').addEventListener('change', (e) => goto(+(e.target as HTMLInputElement).value || 1));
+  $('#night').onclick = () => { const on = !document.body.classList.contains('night'); document.body.classList.toggle('night', on); store.set('night', on); };
+  $('#side').onclick = () => { const s = $('#rside'); s.hidden = !s.hidden; store.set('readerSide', !s.hidden); if (zoom === 0) setTimeout(relayout, 0); };
+  $('#fs').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('#reader').requestFullscreen());
+  $('#mark').onclick = () => addMark();
+  $$('.rtabs button').forEach((b) => b.addEventListener('click', () => {
+    $$('.rtabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#marks').hidden = b.dataset.t !== 'marks'; $('#outline').hidden = b.dataset.t !== 'outline';
+  }));
+
+  async function addMark() {
+    const p = current;
+    await dialog({ title: `Marcador en pág. ${p}`, icon: 'bookmark', body: `<textarea name="note" rows="4" placeholder="Nota opcional (idea, cita, pendiente…)"></textarea>`,
+      onOk: async (m) => {
+        const mk = await api(`/api/books/${id}/marks`, { method: 'POST', json: { page: p, note: $<HTMLTextAreaElement>('[name=note]', m).value } });
+        marks.push(mk); marks.sort((a, b) => a.page - b.page); renderMarks(); pageEl(p)?.classList.add('bm');
+        $('#rside').hidden = false; store.set('readerSide', true);
+      } });
+  }
+  function renderMarks() {
+    $('#marks').innerHTML = marks.map((m) => `<div class="mk" data-p="${m.page}"><div class="h">${ic('bookmark')}pág. ${m.page}<span class="muted">${relTime(m.ts)}</span><button class="mini ghost" data-rm="${m.id}">${ic('x')}</button></div>${m.note ? `<p>${esc(m.note)}</p>` : ''}</div>`).join('')
+      || `<div class="small muted" style="padding:6px">Sin marcadores. Presiona <kbd>b</kbd> para marcar la página actual.</div>`;
+  }
+  $('#marks').addEventListener('click', async (e) => {
+    const rm = (e.target as HTMLElement).closest('[data-rm]') as HTMLElement;
+    if (rm) { e.stopPropagation(); await api(`/api/books/marks/${rm.dataset.rm}`, { method: 'DELETE' }); const m = marks.find((x) => x.id === +rm.dataset.rm!); marks = marks.filter((x) => x !== m);
+      if (m && !marks.some((x) => x.page === m.page)) pageEl(m.page)?.classList.remove('bm'); renderMarks(); return; }
+    const mk = (e.target as HTMLElement).closest('.mk') as HTMLElement; if (mk) goto(+mk.dataset.p!);
+  });
+
+  async function loadOutline() {
+    const ol = await doc.getOutline().catch(() => null);
+    if (!ol?.length) { $('#outline').innerHTML = '<div class="small muted" style="padding:6px">Este PDF no tiene índice.</div>'; return; }
+    const items: any[] = [];
+    const build = (list: any[]): string => list.map((it) => { items.push(it); return `<a data-i="${items.length - 1}">${esc(it.title)}</a>${it.items?.length ? `<div class="ol">${build(it.items)}</div>` : ''}`; }).join('');
+    $('#outline').innerHTML = build(ol);
+    $('#outline').addEventListener('click', async (e) => {
+      const a = (e.target as HTMLElement).closest('a[data-i]') as HTMLElement; if (!a) return;
+      try {
+        let dest = items[+a.dataset.i!].dest; if (typeof dest === 'string') dest = await doc.getDestination(dest);
+        if (!dest) return;
+        const idx = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
+        goto(idx + 1);
+      } catch { toast('No se pudo resolver el destino', 'bad'); }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || document.querySelector('.modal') || e.altKey) return;
+    if (e.ctrlKey || e.metaKey) { if (e.key === '+' || e.key === '=') { e.preventDefault(); step(1); } if (e.key === '-') { e.preventDefault(); step(-1); } if (e.key === '0') { e.preventDefault(); setZoom(0); } return; }
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === 'l' || k === 'j') { e.preventDefault(); goto(current + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'h' || k === 'k') { e.preventDefault(); goto(current - 1); }
+    else if (k === 'Home') { e.preventDefault(); goto(1); } else if (k === 'End') { e.preventDefault(); goto(n); }
+    else if (k === '+' || k === '=') step(1); else if (k === '-') step(-1); else if (k === '0') setZoom(0);
+    else if (k === 'b') { e.preventDefault(); addMark(); } else if (k === 'f') $('#fs').click(); else if (k === 'i') $('#night').click(); else if (k === 's') $('#side').click();
+  });
+
+  icons();
+  init();
+</script>

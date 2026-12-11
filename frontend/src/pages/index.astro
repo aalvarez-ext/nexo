@@ -1,0 +1,120 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Panel" active="panel">
+  <section id="dash" class="hud scroll-y">
+    <div class="dh">
+      <div>
+        <div class="hello" id="hello"></div>
+        <div class="small muted" id="today"></div>
+      </div>
+      <span class="sp"></span>
+      <a href="/tareas?nueva=1"><button class="primary"><span data-ic="plus"></span>Tarea</button></a>
+      <a href="/wiki?nueva=1"><button><span data-ic="wiki"></span>Página</button></a>
+      <a href="/libros?subir=1"><button><span data-ic="upload"></span>Libro</button></a>
+    </div>
+    <div id="kpis" class="kpis"></div>
+    <div class="dgrid">
+      <div class="box span2"><h3 class="sec-h"><span data-ic="target"></span>Foco<span class="n" id="focusN"></span><span class="sp"></span><a href="/tareas" class="small">tablero →</a></h3><div id="focus"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="calendar"></span>Próximos 7 días</h3><div id="upcoming"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="book"></span>Leyendo<span class="sp"></span><a href="/libros" class="small">biblioteca →</a></h3><div id="reading"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="activity"></span>Actividad · 14 días</h3><div id="act"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="folder"></span>Proyectos</h3><div id="projs"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="pin"></span>Wiki fijada</h3><div id="pinned"></div></div>
+      <div class="box"><h3 class="sec-h"><span data-ic="history"></span>Wiki reciente</h3><div id="recent"></div></div>
+    </div>
+  </section>
+</Base>
+
+<style is:global>
+  #dash { flex: 1; padding: 16px 20px 30px; }
+  .dh { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .dh a { text-decoration: none !important; }
+  .hello { font-size: 18px; font-weight: 800; letter-spacing: .08em; color: var(--neon); text-shadow: 0 0 14px rgba(141,255,58,.45); text-transform: uppercase; }
+  :root[data-theme="light"] .hello { text-shadow: none; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi { border: 1px solid var(--border); border-top: 2px solid var(--c); border-radius: 4px; padding: 8px 12px; background: var(--well); text-decoration: none !important; color: var(--fg); display: block; }
+  .kpi:hover { border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+  .kpi span { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .kpi b { display: block; font-size: 28px; line-height: 1.15; color: var(--c); text-shadow: 0 0 14px color-mix(in srgb, var(--c) 50%, transparent); }
+  :root[data-theme="light"] .kpi b { text-shadow: none; }
+  .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .box { border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px; background: var(--well); min-width: 0; }
+  .span2 { grid-column: span 2; }
+  @media (max-width: 760px) { .span2 { grid-column: auto; } }
+  .tl { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; color: var(--fg); text-decoration: none !important; border-left: 2px solid var(--pc, transparent); }
+  .tl:hover { background: var(--bg3); }
+  .tl .t { font-family: var(--sans); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl .r { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .pr-critica { --pc: var(--bad); } .pr-alta { --pc: var(--warn); } .pr-media { --pc: var(--info); } .pr-baja { --pc: var(--border); }
+  .fgroup { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--c); margin: 8px 0 2px; }
+  .fgroup:first-child { margin-top: 0; }
+  .rb { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 4px; color: var(--fg); text-decoration: none !important; }
+  .rb:hover { background: var(--bg3); }
+  .rb img, .rb .noc { width: 38px; height: 52px; object-fit: cover; border: 1px solid var(--border); flex: none; font-size: 8px; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; color: var(--accent2); background: var(--bg3); }
+  .rb .i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .rb b { font-family: var(--sans); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 70px; }
+  .spark div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 100%; position: relative; }
+  .spark i { display: block; border-radius: 1px; min-height: 0; }
+  .spark i.d { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+  .spark i.p { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .spark div:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: var(--bg); border: 1px solid var(--accent); padding: 2px 6px; font-size: 10px; white-space: nowrap; z-index: 3; border-radius: 3px; }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+  .pj { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; color: var(--fg); text-decoration: none !important; }
+  .pj:hover { background: var(--bg3); }
+  .pj .n { margin-left: auto; font-size: 11px; color: var(--muted); }
+</style>
+
+<script>
+  import { $, api, dueInfo, esc, fail, ic, icons, relTime, store } from '../lib/ui';
+
+  const KI: Record<string, string> = { guia: 'book', restriccion: 'ban', procedimiento: 'list', referencia: 'link', decision: 'flag', nota: 'msg' };
+  const SL: Record<string, string> = { backlog: 'Backlog', todo: 'Por hacer', doing: 'En curso', blocked: 'Bloqueada', done: 'Hecha' };
+
+  const h = new Date().getHours();
+  $('#hello').textContent = h < 6 ? '// Turno nocturno' : h < 12 ? '// Buenos días' : h < 20 ? '// Buenas tardes' : '// Buenas noches';
+  $('#today').textContent = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  const tl = (t: any, right = '') => `<a class="tl pr-${t.priority}" href="/tareas?t=${t.id}"><span class="t">${esc(t.title)}</span>${t.project ? `<span class="tag c" style="--c:${esc(t.project_color || 'var(--accent)')}">${esc(t.project)}</span>` : ''}<span class="r">${right}</span></a>`;
+  const none = (txt: string) => `<div class="small muted" style="padding:4px 6px">${txt}</div>`;
+
+  async function load() {
+    let d: any;
+    try { d = await api('/api/dashboard'); } catch (e) { return fail(e); }
+    const c = d.counts;
+    const kpi = (label: string, v: number, color: string, href: string) => `<a class="kpi" href="${href}" style="--c:${color}"><span>${label}</span><b>${v}</b></a>`;
+    $('#kpis').innerHTML = kpi('En curso', c.doing || 0, 'var(--neon)', '/tareas') + kpi('Por hacer', c.todo || 0, 'var(--info)', '/tareas') +
+      kpi('Bloqueadas', c.blocked || 0, 'var(--bad)', '/tareas') + kpi('Vencidas', d.overdue.length, d.overdue.length ? 'var(--bad)' : 'var(--muted)', '/tareas') +
+      kpi('Hechas · 7 d', d.done_week, 'var(--accent2)', '/tareas') + kpi('Leyendo', d.reading.length, 'var(--accent)', '/libros');
+
+    const groups: [string, string, any[], (t: any) => string][] = [
+      ['Vencidas', 'var(--bad)', d.overdue, (t) => `<span class="t-bad">${dueInfo(t.due_date)!.label}</span>`],
+      ['En curso', 'var(--neon)', d.doing.filter((t: any) => t.status === 'doing' && !d.overdue.some((o: any) => o.id === t.id)), (t) => t.started_at ? relTime(t.started_at) : ''],
+      ['Bloqueadas', 'var(--bad)', d.doing.filter((t: any) => t.status === 'blocked' && !d.overdue.some((o: any) => o.id === t.id)), (t) => relTime(t.updated_at)],
+    ];
+    const total = groups.reduce((a, g) => a + g[2].length, 0);
+    $('#focusN').textContent = String(total);
+    $('#focus').innerHTML = groups.filter((g) => g[2].length).map(([title, color, list, r]) => `<div class="fgroup" style="--c:${color}">${title}</div>${list.map((t) => tl(t, r(t))).join('')}`).join('')
+      || none('Nada urgente. Toma algo de «Por hacer» ✓');
+    $('#upcoming').innerHTML = d.upcoming.map((t: any) => { const di = dueInfo(t.due_date)!; return tl(t, `<span class="${di.cls}">${di.label}</span>`); }).join('') || none('Sin vencimientos esta semana.');
+    $('#reading').innerHTML = d.reading.map((b: any) => { const p = b.pages ? Math.round((b.current_page / b.pages) * 100) : 0;
+      return `<a class="rb" href="/leer?id=${b.id}">${b.has_cover ? `<img src="/api/books/${b.id}/cover" alt="">` : `<span class="noc">${esc(b.title)}</span>`}<span class="i"><b>${esc(b.title)}</b><span class="bar"><i style="width:${p}%"></i></span><span class="small muted">pág. ${b.current_page}/${b.pages || '?'} · ${p}% · ${relTime(b.last_read_at)}</span></span></a>`; }).join('')
+      || none('No estás leyendo nada. <a href="/libros">Abrir biblioteca</a>');
+    const max = Math.max(1, ...d.activity.map((a: any) => a.done), 1);
+    const maxp = Math.max(1, ...d.activity.map((a: any) => a.pages));
+    $('#act').innerHTML = `<div class="spark">${d.activity.map((a: any) => `<div data-tip="${new Date(a.day + 'T00:00').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric' })}: ${a.done} tareas · ${a.pages} págs"><i class="p" style="height:${(a.pages / maxp) * 45}%"></i><i class="d" style="height:${(a.done / max) * 45}%"></i></div>`).join('')}</div>
+      <div class="legend"><span><i style="background:var(--accent2)"></i>tareas hechas</span><span><i style="background:var(--accent)"></i>páginas leídas</span><span class="sp"></span><span>${d.activity.reduce((a: number, x: any) => a + x.pages, 0)} págs · ${d.activity.reduce((a: number, x: any) => a + x.done, 0)} tareas</span></div>`;
+    $('#projs').innerHTML = d.projects.map((p: any) => `<a class="pj" href="/tareas" data-p="${esc(p.name)}"><span class="dot" style="--c:${esc(p.color)}"></span>${esc(p.name)}<span class="n">${p.open_tasks} abiertas · ${p.pages} págs. wiki</span></a>`).join('') || none('Crea proyectos desde el tablero.');
+    const pl = (p: any) => `<a class="pj" href="/wiki?p=${p.slug}">${ic(KI[p.kind] || 'wiki')}${esc(p.title)}<span class="n">${esc(p.project || '')}</span></a>`;
+    $('#pinned').innerHTML = d.pinned.map(pl).join('') || none('Fija páginas clave (restricciones, guías) para tenerlas a mano.');
+    $('#recent').innerHTML = d.recent.map((p: any) => `<a class="pj" href="/wiki?p=${p.slug}">${ic(KI[p.kind] || 'wiki')}${esc(p.title)}<span class="n">${relTime(p.updated_at)}</span></a>`).join('') || none('Sin páginas todavía.');
+    document.querySelectorAll<HTMLElement>('#projs [data-p]').forEach((a) => a.addEventListener('click', () => {
+      const st = store.get('tareas', {} as any); st.projects = [a.dataset.p]; store.set('tareas', st);
+    }));
+  }
+  icons();
+  load();
+  setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+</script>

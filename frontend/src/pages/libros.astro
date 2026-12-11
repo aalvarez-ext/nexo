@@ -1,0 +1,147 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Libros" active="libros">
+  <section id="lib" class="hud scroll-y">
+    <div class="lh">
+      <h2 class="sec-h" style="flex:1;margin:0"><span data-ic="book"></span>Biblioteca <span class="n" id="cnt"></span></h2>
+      <div class="seg" id="tabs">
+        <button data-f="" class="on">Todos</button><button data-f="leyendo">Leyendo</button><button data-f="pendiente">Pendientes</button><button data-f="terminado">Terminados</button>
+      </div>
+      <input id="bq" type="search" placeholder="Buscar título, autor o etiqueta…" style="width:260px" />
+      <button class="primary" id="up"><span data-ic="upload"></span>Subir PDF</button>
+      <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden />
+    </div>
+    <div id="cont"></div>
+    <div id="grid"></div>
+    <div id="drop"><div><span data-ic="upload"></span><br />Suelta tus PDF aquí</div></div>
+  </section>
+</Base>
+
+<style is:global>
+  #lib { flex: 1; padding: 14px 18px 30px; position: relative; }
+  .lh { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 4px 4px 0; }
+  #cont { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .cont { display: flex; gap: 12px; border: 1px solid var(--border); border-left: 2px solid var(--neon); border-radius: 4px; padding: 10px; background: var(--well); cursor: pointer; text-decoration: none !important; color: var(--fg); }
+  .cont:hover { border-color: var(--neon); box-shadow: 0 0 16px rgba(141,255,58,.25); }
+  .cont img, .cont .noc { width: 64px; height: 90px; object-fit: cover; border: 1px solid var(--border); flex: none; }
+  .cont .i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cont b { font-family: var(--sans); font-size: 14px; }
+  .cont .go { color: var(--neon); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; margin-top: auto; display: flex; align-items: center; gap: 6px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+  .bk { position: relative; display: flex; flex-direction: column; gap: 6px; color: var(--fg); text-decoration: none !important; }
+  .bk .cv { position: relative; aspect-ratio: 3 / 4.2; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: linear-gradient(135deg, var(--bg3), var(--bg2)); transition: transform .15s, box-shadow .15s, border-color .15s; }
+  .bk:hover .cv { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 8px 26px rgba(163,92,255,.35); }
+  .bk .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .noc { display: flex; align-items: center; justify-content: center; padding: 10px; text-align: center; font-size: 12px; color: var(--accent2); background: repeating-linear-gradient(45deg, var(--bg2) 0 8px, var(--bg3) 8px 16px); }
+  .bk .st { position: absolute; top: 6px; left: 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 0 6px; border-radius: 2px; background: rgba(10,5,18,.85); border: 1px solid var(--c); color: var(--c); }
+  .bk .st.leyendo { --c: var(--neon); } .bk .st.pendiente { --c: var(--muted); } .bk .st.terminado { --c: var(--accent2); }
+  .bk .ops { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+  .bk:hover .ops { opacity: 1; }
+  .bk .ops button { background: rgba(10,5,18,.85); padding: 2px 5px; }
+  .bk .t { font-family: var(--sans); font-size: 13px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .bk .a { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bk .pg { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+  #drop { position: fixed; inset: 60px 20px 20px; border: 2px dashed var(--neon); border-radius: 8px; background: rgba(26,16,37,.85); display: none; align-items: center; justify-content: center; z-index: 40; color: var(--neon); text-align: center; letter-spacing: .14em; text-transform: uppercase; font-size: 14px; }
+  #drop .ic { width: 48px; height: 48px; filter: drop-shadow(0 0 10px var(--neon)); }
+  #drop.on { display: flex; }
+  .upl { font-size: 12px; display: flex; gap: 8px; align-items: center; }
+</style>
+
+<script>
+  import { $, $$, api, confirmDlg, dialog, esc, fail, fmtSize, ic, icons, relTime, toast } from '../lib/ui';
+
+  type Book = { id: number; title: string; author: string; pages: number; current_page: number; status: string; tags: string[]; has_cover: number; size: number; added_at: string; last_read_at: string | null };
+  const SL: Record<string, string> = { leyendo: 'Leyendo', pendiente: 'Pendiente', terminado: 'Terminado' };
+  let books: Book[] = [], filter = '';
+
+  const pct = (b: Book) => (b.pages ? Math.round(((b.status === 'terminado' ? b.pages : b.current_page) / b.pages) * 100) : 0);
+  const cover = (b: Book, cls = '') => b.has_cover ? `<img src="/api/books/${b.id}/cover?v=${b.has_cover}" alt="" loading="lazy" class="${cls}">` : `<div class="noc ${cls}">${esc(b.title)}</div>`;
+
+  async function load() { try { books = await api('/api/books'); render(); fixCovers(); } catch (e) { fail(e); } }
+
+  function render() {
+    const q = $<HTMLInputElement>('#bq').value.toLowerCase().trim();
+    const list = books.filter((b) => (!filter || b.status === filter) && (!q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q))));
+    $('#cnt').textContent = `${books.length} libros · ${books.filter((b) => b.status === 'leyendo').length} en lectura`;
+    const reading = books.filter((b) => b.status === 'leyendo').slice(0, 3);
+    $('#cont').innerHTML = !filter && !q ? reading.map((b) => `<a class="cont" href="/leer?id=${b.id}">${cover(b)}<div class="i">
+      <span class="small muted">Continuar leyendo · ${relTime(b.last_read_at)}</span><b>${esc(b.title)}</b><span class="small muted">${esc(b.author)}</span>
+      <div class="bar"><i style="width:${pct(b)}%"></i></div><span class="small">pág. ${b.current_page} de ${b.pages || '?'} · ${pct(b)}%</span>
+      <span class="go">${ic('play')}Retomar en pág. ${b.current_page}</span></div></a>`).join('') : '';
+    $('#grid').innerHTML = list.map((b) => `<a class="bk" href="/leer?id=${b.id}" data-id="${b.id}">
+      <div class="cv">${cover(b)}<span class="st ${b.status}">${SL[b.status] || b.status}</span>
+        <span class="ops"><button class="mini" data-ed="${b.id}" title="Editar">${ic('edit')}</button><button class="mini danger" data-rm="${b.id}" title="Eliminar">${ic('trash')}</button></span></div>
+      <span class="t">${esc(b.title)}</span><span class="a">${esc(b.author || '—')} · ${fmtSize(b.size)}</span>
+      <div class="bar"><i style="width:${pct(b)}%"></i></div><span class="pg"><span>${b.pages ? `${b.status === 'terminado' ? b.pages : b.current_page}/${b.pages}` : 'sin abrir'}</span><span>${pct(b)}%</span></span></a>`).join('')
+      || `<div class="empty" style="grid-column:1/-1">${ic('book')}<div>${books.length ? 'Nada coincide con el filtro.' : 'Tu biblioteca está vacía.<br>Arrastra PDF aquí o usa <b>Subir PDF</b>.'}</div></div>`;
+  }
+
+  // Libros subidos sin portada: generarla en segundo plano.
+  async function fixCovers() {
+    const { makeCover } = await import('../lib/pdf');
+    for (const b of books.filter((x) => !x.has_cover)) {
+      try { b.pages = await makeCover(b.id); b.has_cover = Date.now(); render(); } catch { /* PDF ilegible: se deja sin portada */ }
+    }
+  }
+
+  async function upload(files: File[]) {
+    const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+    if (!pdfs.length) return toast('Solo se aceptan PDF', 'bad');
+    for (const f of pdfs) {
+      const fd = new FormData(); fd.append('file', f);
+      const t = document.createElement('div'); t.className = 'toast upl'; t.innerHTML = `${ic('upload')}<span>Subiendo ${esc(f.name)}… <b>0%</b></span>`;
+      ($('#toasts') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'toasts' }))).append(t);
+      try {
+        await new Promise<void>((res, rej) => {
+          const x = new XMLHttpRequest(); x.open('POST', '/api/books');
+          x.upload.onprogress = (e) => { if (e.lengthComputable) t.querySelector('b')!.textContent = Math.round((e.loaded / e.total) * 100) + '%'; };
+          x.onload = () => (x.status < 300 ? res() : rej(new Error(JSON.parse(x.responseText || '{}').detail || x.statusText)));
+          x.onerror = () => rej(new Error('error de red'));
+          x.send(fd);
+        });
+        t.remove(); toast(`Subido: ${f.name}`, 'ok');
+      } catch (e) { t.remove(); fail(e); }
+    }
+    load();
+  }
+
+  async function editBook(b: Book) {
+    await dialog({ title: 'Editar libro', icon: 'book',
+      body: `<label class="f"><span>Título</span><input name="title" value="${esc(b.title)}"></label>
+        <label class="f"><span>Autor</span><input name="author" value="${esc(b.author)}"></label>
+        <label class="f"><span>Etiquetas (coma)</span><input name="tags" value="${esc(b.tags.join(', '))}"></label>
+        <label class="f"><span>Estado</span><select name="status">${Object.entries(SL).map(([k, l]) => `<option value="${k}" ${b.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`,
+      onOk: async (m) => {
+        const f = new FormData($('form', m) as HTMLFormElement);
+        await api(`/api/books/${b.id}`, { method: 'PATCH', json: { title: f.get('title'), author: f.get('author'), status: f.get('status'),
+          tags: String(f.get('tags')).split(',').map((s) => s.trim()).filter(Boolean) } });
+        load();
+      } });
+  }
+
+  $('#grid').addEventListener('click', async (e) => {
+    const ed = (e.target as HTMLElement).closest('[data-ed]') as HTMLElement, rm = (e.target as HTMLElement).closest('[data-rm]') as HTMLElement;
+    if (!ed && !rm) return;
+    e.preventDefault();
+    const b = books.find((x) => x.id === +(ed || rm).dataset[ed ? 'ed' : 'rm']!)!;
+    if (ed) return editBook(b);
+    if (await confirmDlg('Eliminar libro', `¿Eliminar «${b.title}», su PDF, avance y marcadores?`)) { await api(`/api/books/${b.id}`, { method: 'DELETE' }); load(); }
+  });
+  $$('#tabs button').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f!; $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); render(); }));
+  $('#bq').addEventListener('input', render);
+  $('#up').onclick = () => $<HTMLInputElement>('#file').click();
+  $('#file').addEventListener('change', (e) => { const fs = [...((e.target as HTMLInputElement).files || [])]; (e.target as HTMLInputElement).value = ''; upload(fs); });
+  let depth = 0;
+  document.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { depth++; $('#drop').classList.add('on'); } });
+  document.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#drop').classList.remove('on'); } });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; $('#drop').classList.remove('on'); upload([...(e.dataTransfer?.files || [])]); });
+
+  icons();
+  load().then(() => { if (new URLSearchParams(location.search).get('subir')) $<HTMLInputElement>('#file').click(); });
+</script>

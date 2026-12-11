@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+frontend/.astro/
+# datos personales: nunca al repo
+data/
+*.db
+*.db-*
+*.pdf
+.env
+*.log

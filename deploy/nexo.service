@@ -1,0 +1,21 @@
+[Unit]
+Description=NEXO — tareas, wiki y libros (centro de mando personal)
+After=network.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@ROOT@/backend
+Environment=NEXO_DATA=@DATA@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/.venv/bin/uvicorn nexo.main:app --host @HOST@ --port @PORT@ --proxy-headers --no-server-header
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=@DATA@
+
+[Install]
+WantedBy=multi-user.target

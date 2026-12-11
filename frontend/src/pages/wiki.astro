@@ -1,0 +1,338 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Wiki" active="wiki">
+  <aside id="tree" class="hud">
+    <div class="th">
+      <input id="wq" type="search" placeholder="Filtrar páginas…  ( / )" />
+      <button class="primary mini" id="newPage" title="Nueva página"><span data-ic="plus"></span>Nueva</button>
+    </div>
+    <div id="kinds" class="row wrap"></div>
+    <div id="pages" class="scroll-y"></div>
+    <div class="tf small muted">
+      <a href="/llms.txt" target="_blank">llms.txt</a> · <a href="/api/export.md" target="_blank">export.md</a> · <a href="#" id="mcpCopy">conectar Claude</a>
+    </div>
+  </aside>
+  <section id="page" class="hud scroll-y"></section>
+  <aside id="toc" class="hud scroll-y" hidden></aside>
+</Base>
+
+<style is:global>
+  #tree { width: 290px; flex: none; display: flex; flex-direction: column; min-height: 0; }
+  #tree .th { display: flex; gap: 6px; padding: 10px; }
+  #kinds { padding: 0 10px 8px; gap: 4px; }
+  #pages { flex: 1; padding: 0 6px 10px; }
+  #tree .tf { padding: 8px 10px; border-top: 1px solid var(--border); }
+  .grp { margin-top: 8px; }
+  .grp > .gh { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--c, var(--accent2)); padding: 2px 6px; cursor: pointer; user-select: none; font-weight: 700; }
+  .grp > .gh .n { color: var(--muted); font-weight: 400; margin-left: auto; }
+  .grp.collapsed .pl { display: none; }
+  .pl a { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 14px; border-radius: 4px; color: var(--fg); text-decoration: none; font-size: 12.5px; border-left: 2px solid transparent; }
+  .pl a:hover { background: var(--bg3); }
+  .pl a.on { background: var(--accentbg); border-left-color: var(--neon); color: #fff; }
+  :root[data-theme="light"] .pl a.on { color: var(--accent); }
+  .pl a .ic { width: 13px; height: 13px; color: var(--k); flex: none; }
+  .pl a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .k-guia { --k: var(--accent2); } .k-restriccion { --k: var(--bad); } .k-procedimiento { --k: var(--neon); } .k-referencia { --k: var(--info); } .k-decision { --k: var(--warn); } .k-nota { --k: var(--muted); }
+  .kchip { cursor: pointer; } .kchip.on { color: var(--k); border-color: var(--k); background: color-mix(in srgb, var(--k) 12%, transparent); }
+  #page { flex: 1; min-width: 0; padding: 18px 28px 40px; }
+  .ph { max-width: 920px; margin: 0 auto; }
+  .ph h1 { font-size: 22px; margin: 6px 0 4px; color: var(--fg); letter-spacing: .02em; font-family: var(--sans); }
+  .ph .sum { color: var(--muted); font-family: var(--sans); font-size: 14px; margin: 0 0 10px; }
+  .ph .tools { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .kbadge { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--k); border: 1px solid var(--k); border-radius: 3px; padding: 1px 8px; box-shadow: 0 0 10px color-mix(in srgb, var(--k) 35%, transparent); }
+  .rel { margin-top: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .rel .box { border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; background: var(--well); }
+  .rel ul { margin: 0; padding-left: 16px; font-size: 12.5px; }
+  #toc { width: 220px; flex: none; padding: 12px; font-size: 12px; }
+  #toc a { display: block; color: var(--muted); padding: 2px 0; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toc a:hover, #toc a.on { color: var(--accent2); }
+  #toc a.l3 { padding-left: 12px; } #toc a.l4 { padding-left: 24px; }
+  /* editor */
+  .ed { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+  .ed .meta { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+  .ed .meta2 { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; align-items: end; }
+  .ed .split { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 420px; }
+  .ed textarea { height: 100%; resize: none; font-size: 13px; line-height: 1.55; tab-size: 2; }
+  .ed .prev { border: 1px solid var(--border); border-radius: 4px; padding: 10px 14px; overflow: auto; background: var(--well); }
+  .ed .ebar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .fmt button { padding: 2px 7px; font-size: 11px; }
+  .ac { position: absolute; z-index: 40; background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; box-shadow: var(--glow); max-height: 220px; overflow: auto; min-width: 260px; }
+  .ac div { padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  .ac div.sel { background: var(--accentbg); }
+  .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .pcard { border: 1px solid var(--border); border-top: 2px solid var(--k); border-radius: 4px; padding: 8px 10px; background: var(--well); color: var(--fg); text-decoration: none !important; display: block; }
+  .pcard:hover { border-color: var(--accent); box-shadow: var(--glow); }
+  .pcard b { display: block; font-family: var(--sans); font-size: 13.5px; margin: 2px 0; }
+  .pcard p { margin: 0; color: var(--muted); font-size: 12px; font-family: var(--sans); }
+  @media (max-width: 1350px) { #toc { display: none; } }
+</style>
+
+<script>
+  import { $, $$, api, confirmDlg, dialog, enhanceMd, esc, fail, ic, icons, relTime, renderMd, slugify, store, toast } from '../lib/ui';
+
+  type PageLite = { id: number; slug: string; title: string; kind: string; tags: string[]; summary: string; pinned: number; project: string | null; project_color: string | null; updated_at: string };
+  const KL: Record<string, string> = { guia: 'Guía', restriccion: 'Restricción', procedimiento: 'Procedimiento', referencia: 'Referencia', decision: 'Decisión', nota: 'Nota' };
+  const KI: Record<string, string> = { guia: 'book', restriccion: 'ban', procedimiento: 'list', referencia: 'link', decision: 'flag', nota: 'msg' };
+  const TEMPLATES: Record<string, string> = {
+    restriccion: `> [!RESTRICCION] Regla\n> Describe en una frase qué NO se debe hacer (o qué es obligatorio).\n\n## Alcance\n- Sistemas / ambientes afectados:\n\n## Motivo\n\n## Excepciones y a quién pedir autorización\n\n## Referencias\n`,
+    guia: `## Objetivo\n\n## Contexto\n\n## Buenas prácticas\n- \n\n## Errores comunes\n\n## Ver también\n- [[ ]]\n`,
+    procedimiento: `## Requisitos previos\n- \n\n## Pasos\n1. \n\n\`\`\`bash\n# comando\n\`\`\`\n\n## Verificación\n\n## Reversa (rollback)\n`,
+    decision: `## Contexto\n\n## Decisión\n\n## Alternativas consideradas\n\n## Consecuencias\n`,
+    referencia: `| Elemento | Valor | Notas |\n|---|---|---|\n|  |  |  |\n`,
+    nota: '',
+  };
+
+  let pages: PageLite[] = [], projects: any[] = [];
+  let current: any = null, editing = false, dirty = false;
+  const kindFilter = new Set<string>(store.get('wikiKinds', [] as string[]));
+  const collapsed = new Set<string>(store.get('wikiCollapsed', [] as string[]));
+  const slugs = () => new Set(pages.map((p) => p.slug));
+
+  async function loadList() { [pages, projects] = await Promise.all([api('/api/wiki'), api('/api/projects')]); renderTree(); }
+
+  function renderTree() {
+    $('#kinds').innerHTML = Object.keys(KL).map((k) => `<span class="tag kchip k-${k} ${kindFilter.has(k) ? 'on' : ''}" data-k="${k}">${ic(KI[k])}${KL[k]}</span>`).join('');
+    const q = $<HTMLInputElement>('#wq').value.toLowerCase().trim();
+    const list = pages.filter((p) => (!kindFilter.size || kindFilter.has(p.kind)) &&
+      (!q || p.title.toLowerCase().includes(q) || p.summary.toLowerCase().includes(q) || p.tags.some((t) => t.toLowerCase().includes(q)) || (p.project || '').toLowerCase().includes(q)));
+    const groups = new Map<string, PageLite[]>();
+    const pinned = list.filter((p) => p.pinned);
+    if (pinned.length) groups.set('★ Fijadas', pinned);
+    list.forEach((p) => { const g = p.project || 'General'; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(p); });
+    $('#pages').innerHTML = [...groups].map(([g, ps]) => {
+      const color = g === '★ Fijadas' ? 'var(--warn)' : projects.find((p) => p.name === g)?.color || 'var(--accent2)';
+      return `<div class="grp ${collapsed.has(g) && !q ? 'collapsed' : ''}" style="--c:${esc(color)}"><div class="gh" data-g="${esc(g)}">${ic(g === '★ Fijadas' ? 'pin' : 'folder')}${esc(g.replace('★ ', ''))}<span class="n">${ps.length}</span></div>
+        <div class="pl">${ps.sort((a, b) => (a.kind === 'restriccion' ? -1 : 0) - (b.kind === 'restriccion' ? -1 : 0) || a.title.localeCompare(b.title)).map((p) =>
+          `<a href="/wiki?p=${p.slug}" data-slug="${p.slug}" class="k-${p.kind} ${current?.slug === p.slug ? 'on' : ''}" title="${esc(KL[p.kind] + (p.summary ? ' — ' + p.summary : ''))}">${ic(KI[p.kind])}<span>${esc(p.title)}</span></a>`).join('')}</div></div>`;
+    }).join('') || `<div class="small muted" style="padding:10px">Sin páginas${q ? ' que coincidan' : ''}.</div>`;
+  }
+  $('#kinds').addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest('[data-k]') as HTMLElement; if (!el) return; const k = el.dataset.k!; kindFilter.has(k) ? kindFilter.delete(k) : kindFilter.add(k); store.set('wikiKinds', [...kindFilter]); renderTree(); });
+  $('#pages').addEventListener('click', (e) => {
+    const gh = (e.target as HTMLElement).closest('.gh') as HTMLElement;
+    if (gh) { const g = gh.dataset.g!; collapsed.has(g) ? collapsed.delete(g) : collapsed.add(g); store.set('wikiCollapsed', [...collapsed]); renderTree(); return; }
+    const a = (e.target as HTMLElement).closest('a[data-slug]') as HTMLAnchorElement;
+    if (a && !(e as MouseEvent).ctrlKey) { e.preventDefault(); go(a.dataset.slug!); }
+  });
+  $('#wq').addEventListener('input', renderTree);
+  $('#wq').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { const first = $('#pages a[data-slug]') as HTMLElement; if (first) go(first.dataset.slug!); } });
+  $('#newPage').onclick = () => newPage();
+  $('#mcpCopy').onclick = (e) => { e.preventDefault(); navigator.clipboard.writeText(`claude mcp add --transport http --scope user nexo ${location.origin}/mcp/`); toast('Comando copiado: pégalo en tu terminal', 'ok'); };
+
+  async function go(slug: string | null, push = true) {
+    if (editing && dirty && !(await confirmDlg('Cambios sin guardar', '¿Descartar los cambios de la página?', 'Descartar'))) return;
+    editing = false; dirty = false;
+    if (push) history.pushState(null, '', slug ? `/wiki?p=${slug}` : '/wiki');
+    if (!slug) { current = null; renderHome(); renderTree(); return; }
+    try { current = await api(`/api/wiki/${slug}`); renderPage(); renderTree(); }
+    catch { current = null; renderMissing(slug); renderTree(); }
+  }
+  window.addEventListener('popstate', () => go(new URLSearchParams(location.search).get('p'), false));
+
+  function renderHome() {
+    $('#toc').hidden = true;
+    const recent = [...pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 9);
+    const restr = pages.filter((p) => p.kind === 'restriccion');
+    const card = (p: PageLite) => `<a class="pcard k-${p.kind}" href="/wiki?p=${p.slug}" data-slug="${p.slug}"><span class="small" style="color:var(--k)">${ic(KI[p.kind])} ${KL[p.kind]}${p.project ? ' · ' + esc(p.project) : ''}</span><b>${esc(p.title)}</b><p>${esc(p.summary || relTime(p.updated_at))}</p></a>`;
+    $('#page').innerHTML = `<div class="ph">
+      <h1>Centro de conocimiento</h1><p class="sum">${pages.length} páginas en ${new Set(pages.map((p) => p.project || 'General')).size} grupos. Enlaza con <code>[[Título]]</code>; destaca reglas con <code>&gt; [!RESTRICCION]</code>.</p>
+      ${pages.length ? '' : `<div class="empty">${ic('wiki')}<div>Aún no hay páginas.<br><button class="primary" id="first">${ic('plus')}Crear la primera</button></div></div>`}
+      ${restr.length ? `<h3 class="sec-h" style="margin-top:18px">${ic('ban')}Restricciones <span class="n">${restr.length}</span></h3><div class="home-grid">${restr.map(card).join('')}</div>` : ''}
+      ${recent.length ? `<h3 class="sec-h" style="margin-top:18px">${ic('history')}Editadas recientemente</h3><div class="home-grid">${recent.map(card).join('')}</div>` : ''}
+      <h3 class="sec-h" style="margin-top:24px">${ic('bot')}Acceso para Claude</h3>
+      <div class="md" style="font-size:13px">
+        <p>Claude puede consultar esta wiki directamente por MCP. En tu terminal:</p>
+        <pre><code>claude mcp add --transport http --scope user nexo ${location.origin}/mcp/</code></pre>
+        <p>Herramientas: <code>buscar_conocimiento</code>, <code>contexto_proyecto</code>, <code>leer_pagina</code>, <code>listar_paginas</code>, <code>listar_tareas</code>, <code>crear_tarea</code>… También: <a href="/llms.txt" target="_blank">llms.txt</a> y <a href="/api/export.md" target="_blank">export.md</a> (todo en un archivo).</p>
+      </div></div>`;
+    $('#first')?.addEventListener('click', () => newPage());
+    $$('#page a[data-slug]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.slug!); }));
+    enhanceMd($('#page'));
+  }
+
+  function renderMissing(slug: string) {
+    $('#toc').hidden = true;
+    $('#page').innerHTML = `<div class="empty">${ic('wiki')}<div>La página <b>${esc(slug)}</b> no existe.<br><button class="primary" id="mk">${ic('plus')}Crearla</button></div></div>`;
+    $('#mk').onclick = () => newPage(slug.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
+  }
+
+  function renderPage() {
+    const p = current;
+    const pc = projects.find((x) => x.name === p.project)?.color;
+    $('#page').innerHTML = `<div class="ph k-${p.kind}">
+      <div class="row wrap"><span class="kbadge">${ic(KI[p.kind])}${KL[p.kind]}</span>
+        ${p.project ? `<a class="tag c" style="--c:${esc(pc || 'var(--accent)')}" href="/tareas" title="Ver proyecto">${ic('folder')}${esc(p.project)}</a>` : ''}
+        ${p.tags.map((t: string) => `<span class="tag">#${esc(t)}</span>`).join('')}
+        <span class="sp"></span><span class="small muted" title="${esc(p.updated_at)}">actualizada ${relTime(p.updated_at)}</span></div>
+      <h1>${esc(p.title)}</h1>${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ''}
+      <div class="tools">
+        <button class="primary mini" id="pEdit">${ic('edit')}Editar <kbd>e</kbd></button>
+        <button class="mini ${p.pinned ? 'on' : ''}" id="pPin">${ic('pin')}${p.pinned ? 'Fijada' : 'Fijar'}</button>
+        <button class="mini" id="pCopy" title="Copia la página en Markdown con metadatos, lista para pegar en Claude">${ic('bot')}Copiar para Claude</button>
+        <button class="mini" id="pTask">${ic('kanban')}Crear tarea</button>
+        <button class="mini" id="pHist" ${p.revisions ? '' : 'disabled'}>${ic('history')}Historial (${p.revisions})</button>
+        <span class="sp"></span><button class="mini danger" id="pDel">${ic('trash')}</button>
+      </div>
+      <article class="md" id="art">${renderMd(p.content, slugs()) || '<p class="muted">Página vacía.</p>'}</article>
+      <div class="rel">
+        ${p.links.length ? `<div class="box"><h3 class="sec-h">${ic('link')}Enlaza a</h3><ul>${p.links.map((l: any) => `<li><a href="/wiki?p=${l.slug}" data-slug="${l.slug}" class="${l.exists ? '' : 't-bad'}">${esc(l.title)}</a></li>`).join('')}</ul></div>` : ''}
+        ${p.backlinks.length ? `<div class="box"><h3 class="sec-h">${ic('link')}Citada por</h3><ul>${p.backlinks.map((l: any) => `<li><a href="/wiki?p=${l.slug}" data-slug="${l.slug}">${esc(l.title)}</a></li>`).join('')}</ul></div>` : ''}
+        ${p.tasks.length ? `<div class="box"><h3 class="sec-h">${ic('kanban')}Tareas que la citan</h3><ul>${p.tasks.map((t: any) => `<li><a href="/tareas?t=${t.id}">#${t.id} ${esc(t.title)}</a> <span class="small muted">${esc(t.status)}</span></li>`).join('')}</ul></div>` : ''}
+      </div></div>`;
+    const art = $('#art');
+    enhanceMd(art);
+    $$('#page a[data-slug], #art a.wl').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(new URL((a as HTMLAnchorElement).href).searchParams.get('p') || (a as HTMLElement).dataset.slug!); }));
+    buildToc(art);
+    $('#pEdit').onclick = () => edit();
+    $('#pPin').onclick = async () => { current = await api(`/api/wiki/${p.slug}`, { method: 'PUT', json: { pinned: p.pinned ? 0 : 1 } }); await loadList(); renderPage(); };
+    $('#pCopy').onclick = async () => { const md = await api(`/api/wiki/${p.slug}/raw`); await navigator.clipboard.writeText(md); toast('Markdown copiado al portapapeles', 'ok'); };
+    $('#pTask').onclick = async () => {
+      await dialog({ title: 'Nueva tarea desde la página', icon: 'kanban', ok: 'Crear', body: `<input name="t" value="" placeholder="Título de la tarea">`,
+        onOk: async (m) => { const title = $<HTMLInputElement>('[name=t]', m).value.trim(); if (!title) throw new Error('Falta el título');
+          const t = await api('/api/tasks', { method: 'POST', json: { title, project: p.project || undefined, description: `Ver [[${p.title}]]` } });
+          toast(`Tarea #${t.id} creada`, 'ok'); current = await api(`/api/wiki/${p.slug}`); renderPage(); } });
+    };
+    $('#pHist').onclick = () => showHistory();
+    $('#pDel').onclick = async () => { if (await confirmDlg('Eliminar página', `¿Eliminar «${p.title}» y su historial?`)) { await api(`/api/wiki/${p.slug}`, { method: 'DELETE' }); await loadList(); go(null); } };
+  }
+
+  function buildToc(art: HTMLElement) {
+    const hs = $$('h2, h3, h4', art);
+    const toc = $('#toc');
+    if (hs.length < 3) { toc.hidden = true; return; }
+    hs.forEach((h, i) => { h.id = h.id || `s-${i}-${slugify(h.textContent || '')}`; });
+    toc.hidden = false;
+    toc.innerHTML = `<h3 class="sec-h">${ic('list')}Contenido</h3>` + hs.map((h) => `<a href="#${h.id}" class="l${h.tagName[1]}">${esc(h.textContent)}</a>`).join('');
+    icons(toc);
+    const links = $$('a', toc);
+    const obs = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id)); }), { root: $('#page'), rootMargin: '0px 0px -70% 0px' });
+    hs.forEach((h) => obs.observe(h));
+  }
+
+  async function showHistory() {
+    const revs = await api(`/api/wiki/${current.slug}/revisions`);
+    await dialog({ title: 'Historial de la página', icon: 'history', ok: 'Cerrar', width: 'min(900px, 94vw)',
+      body: `<div class="row" style="align-items:flex-start;gap:12px"><div class="col" style="width:220px;flex:none">${revs.map((r: any) => `<button type="button" class="mini" data-r="${r.id}" style="justify-content:space-between">${new Date(r.ts).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}<span class="muted">${r.size}c</span></button>`).join('')}</div>
+        <div style="flex:1;min-width:0"><div id="revView" class="md" style="max-height:55vh;overflow:auto;font-size:13px"><p class="muted">Elige una versión.</p></div>
+        <button type="button" class="mini" id="revRestore" hidden>${ic('history')}Restaurar esta versión</button></div></div>`,
+      onOpen: (m) => {
+        let sel: any = null;
+        $$('[data-r]', m).forEach((b) => b.addEventListener('click', async () => {
+          $$('[data-r]', m).forEach((x) => x.classList.toggle('on', x === b));
+          sel = await api(`/api/wiki/revisions/${b.dataset.r}`);
+          $('#revView', m).innerHTML = `<h2>${esc(sel.title)}</h2>` + renderMd(sel.content, slugs());
+          $('#revRestore', m).hidden = false;
+        }));
+        $('#revRestore', m).addEventListener('click', async () => {
+          current = await api(`/api/wiki/${current.slug}`, { method: 'PUT', json: { title: sel.title, content: sel.content } });
+          m.remove(); renderPage(); toast('Versión restaurada', 'ok');
+        });
+      } });
+  }
+
+  async function newPage(title = '') {
+    const pre = new URLSearchParams(location.search).get('proyecto') || current?.project || '';
+    await dialog({ title: 'Nueva página', icon: 'wiki', ok: 'Crear y editar',
+      body: `<label class="f"><span>Título</span><input name="title" value="${esc(title)}" required></label>
+        <div class="grid2"><label class="f"><span>Tipo</span><select name="kind">${Object.entries(KL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label class="f"><span>Proyecto</span><input name="project" list="pdl" value="${esc(pre)}" placeholder="General"><datalist id="pdl">${projects.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist></label></div>
+        <label class="row small"><input type="checkbox" name="tpl" checked> Usar plantilla del tipo</label>`,
+      onOk: async (m) => {
+        const f = new FormData($('form', m) as HTMLFormElement);
+        const t = String(f.get('title')).trim(); if (!t) throw new Error('Falta el título');
+        const kind = String(f.get('kind'));
+        const page = await api('/api/wiki', { method: 'POST', json: { title: t, kind, project: String(f.get('project')).trim() || undefined, content: f.get('tpl') ? TEMPLATES[kind] : '' } });
+        await loadList(); current = page; history.pushState(null, '', `/wiki?p=${page.slug}`); renderTree(); edit();
+      } });
+  }
+
+  /* ───── editor ───── */
+  function edit() {
+    const p = current; editing = true; dirty = false;
+    $('#toc').hidden = true;
+    $('#page').innerHTML = `<div class="ed">
+      <div class="meta"><label class="f"><span>Título</span><input id="eTitle" value="${esc(p.title)}"></label>
+        <label class="f"><span>Tipo</span><select id="eKind">${Object.entries(KL).map(([k, l]) => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="f"><span>Proyecto</span><input id="eProj" list="pdl2" value="${esc(p.project || '')}" placeholder="General"><datalist id="pdl2">${projects.map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist></label></div>
+      <div class="meta2"><label class="f"><span>Resumen (una línea; Claude lo ve en los índices)</span><input id="eSum" value="${esc(p.summary)}"></label>
+        <label class="f"><span>Etiquetas (coma)</span><input id="eTags" value="${esc(p.tags.join(', '))}"></label></div>
+      <div class="ebar fmt"><button data-f="**|**" title="Negrita">B</button><button data-f="\`|\`">code</button><button data-f="\n\`\`\`bash\n|\n\`\`\`\n">bloque</button>
+        <button data-f="[[|]]">[[enlace]]</button><button data-f="\n> [!RESTRICCION] |\n> \n">restricción</button><button data-f="\n> [!IMPORTANTE] |\n> \n">importante</button><button data-f="\n> [!TIP] |\n> \n">tip</button>
+        <button data-f="\n- [ ] |">tarea</button><button data-f="\n| Col | Col |\n|---|---|\n| | |\n">tabla</button>
+        <span class="sp"></span><span class="small muted" id="eState">sin cambios</span>
+        <button class="mini" id="eCancel">Cancelar</button><button class="primary mini" id="eSave">${ic('save')}Guardar <kbd>Ctrl S</kbd></button></div>
+      <div class="split"><textarea id="eBody" spellcheck="false">${esc(p.content)}</textarea><div class="prev md" id="ePrev"></div></div></div>`;
+    const ta = $<HTMLTextAreaElement>('#eBody'), prev = $('#ePrev');
+    const upd = () => { prev.innerHTML = renderMd(ta.value, slugs()); };
+    const mark = () => { dirty = true; $('#eState').textContent = '● sin guardar'; $('#eState').className = 'small t-warn'; };
+    upd();
+    let tmr = 0;
+    ta.addEventListener('input', () => { mark(); clearTimeout(tmr); tmr = window.setTimeout(upd, 150); });
+    ['#eTitle', '#eKind', '#eProj', '#eSum', '#eTags'].forEach((s) => $(s).addEventListener('input', mark));
+    ta.addEventListener('scroll', () => { prev.scrollTop = (ta.scrollTop / Math.max(1, ta.scrollHeight - ta.clientHeight)) * (prev.scrollHeight - prev.clientHeight); });
+    $$('.fmt [data-f]').forEach((b) => b.addEventListener('click', () => {
+      const [a, z] = b.dataset.f!.split('|'); const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e);
+      ta.setRangeText(a + sel + z, s, e, 'end'); ta.selectionStart = ta.selectionEnd = s + a.length + sel.length; ta.focus(); ta.dispatchEvent(new Event('input'));
+    }));
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); }
+    });
+    wikiAutocomplete(ta);
+    const saveIt = async () => {
+      try {
+        current = await api(`/api/wiki/${p.slug}`, { method: 'PUT', json: {
+          title: $<HTMLInputElement>('#eTitle').value.trim() || p.title, kind: $<HTMLSelectElement>('#eKind').value,
+          project: $<HTMLInputElement>('#eProj').value.trim() || undefined, project_id: $<HTMLInputElement>('#eProj').value.trim() ? undefined : null,
+          summary: $<HTMLInputElement>('#eSum').value.trim(), tags: $<HTMLInputElement>('#eTags').value.split(',').map((s) => s.trim().replace(/^#/, '')).filter(Boolean), content: ta.value } });
+        editing = false; dirty = false; await loadList(); renderPage(); toast('Página guardada', 'ok');
+      } catch (e) { fail(e); }
+    };
+    $('#eSave').onclick = saveIt;
+    $('#eCancel').onclick = async () => { if (!dirty || (await confirmDlg('Cancelar edición', '¿Descartar los cambios?', 'Descartar'))) { editing = false; dirty = false; renderPage(); } };
+    document.onkeydown = (e) => { if (editing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveIt(); } };
+    ta.focus();
+  }
+
+  // Autocompletado de [[ ]] con títulos de páginas
+  function wikiAutocomplete(ta: HTMLTextAreaElement) {
+    let box: HTMLDivElement | null = null, sel = 0, items: PageLite[] = [];
+    const close = () => { box?.remove(); box = null; };
+    const pick = (p: PageLite) => {
+      const pos = ta.selectionStart, before = ta.value.slice(0, pos), start = before.lastIndexOf('[[');
+      const after = ta.value.slice(pos).startsWith(']]') ? 2 : 0;
+      ta.setRangeText(`[[${p.title}]]`, start, pos + after, 'end'); close(); ta.dispatchEvent(new Event('input'));
+    };
+    ta.addEventListener('input', () => {
+      const before = ta.value.slice(0, ta.selectionStart), m = before.match(/\[\[([^\]\n]*)$/);
+      if (!m) return close();
+      const q = m[1].toLowerCase();
+      items = pages.filter((p) => p.title.toLowerCase().includes(q)).slice(0, 8);
+      if (!items.length) return close();
+      if (!box) { box = document.createElement('div'); box.className = 'ac'; document.body.append(box); }
+      const r = ta.getBoundingClientRect(); box.style.left = r.left + 20 + 'px'; box.style.top = Math.min(r.bottom - 60, r.top + 80) + 'px';
+      sel = 0;
+      box.innerHTML = items.map((p, i) => `<div class="${i === sel ? 'sel' : ''}" data-i="${i}">${esc(p.title)} <span class="muted">${esc(p.project || '')}</span></div>`).join('');
+      box.onmousedown = (e) => { e.preventDefault(); const d = (e.target as HTMLElement).closest('[data-i]') as HTMLElement; if (d) pick(items[+d.dataset.i!]); };
+    });
+    ta.addEventListener('keydown', (e) => {
+      if (!box) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; $$('div', box).forEach((d, i) => d.classList.toggle('sel', i === sel)); }
+      else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(items[sel]); }
+      else if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    });
+    ta.addEventListener('blur', () => setTimeout(close, 150));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName);
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
+    if (e.key === '/') { e.preventDefault(); $<HTMLInputElement>('#wq').focus(); }
+    if (e.key === 'e' && current && !editing) { e.preventDefault(); edit(); }
+    if (e.key === 'n') { e.preventDefault(); newPage(); }
+  });
+  window.addEventListener('beforeunload', (e) => { if (editing && dirty) e.preventDefault(); });
+
+  icons();
+  const params = new URLSearchParams(location.search);
+  loadList().then(() => { if (params.get('nueva')) { go(null, false); newPage(); } else go(params.get('p'), false); }).catch(fail);
+</script>
