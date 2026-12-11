@@ -116,6 +116,8 @@ import Base from '../layouts/Base.astro';
   .compact .card .meta .tag:not(.c), .compact .card .cl { display: none; }
   .compact .card { padding: 4px 8px; }
   .pr-critica { --pc: var(--bad); } .pr-alta { --pc: var(--warn); } .pr-media { --pc: var(--info); } .pr-baja { --pc: var(--border); }
+  .card.flash { animation: cardFlash 1.8s ease-out; }
+  @keyframes cardFlash { 0%, 30% { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 0 22px rgba(141,255,58,.7); } }
   .card.overdue { box-shadow: inset 0 0 0 1px rgba(255,79,109,.35); }
 
   /* foco */
@@ -464,7 +466,7 @@ import Base from '../layouts/Base.astro';
       const t = await api('/api/tasks', { method: 'POST', json: { ...data, status: 'todo' } });
       tasks.push(t); qadd.value = ''; $('#qprev').innerHTML = '';
       if (!projects.some((p) => p.name === t.project) && t.project) projects = await api('/api/projects');
-      render(); toast(`Creada #${t.id}`, 'ok');
+      render(); flashCard(t.id); toast(`Creada #${t.id}`, 'ok');
     } catch (err) { fail(err); }
   });
   // Formulario flotante completo para crear una tarea.
@@ -513,12 +515,19 @@ import Base from '../layouts/Base.astro';
         tasks.push(t);
         if (proj && !projects.some((p) => p.name === t.project)) projects = await api('/api/projects');
         render(); toast(`Creada #${t.id}: ${t.title}`, 'ok');
+        flashCard(t.id);
         if (f.get('another')) setTimeout(() => newTaskDialog(data.status, proj || null), 0);
-        else openTask(t.id);
       },
     });
   }
   const quickTask = (status: string, project: string | null) => newTaskDialog(status, project);
+  // Resalta la tarjeta recién creada (sin abrir el panel de detalle).
+  function flashCard(id: number) {
+    const c = document.querySelector<HTMLElement>(`#board .card[data-id="${id}"]`);
+    if (!c) return;
+    c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1800);
+  }
   $('#newTask').onclick = () => newTaskDialog();
 
   /* ───── panel de detalle ───── */
