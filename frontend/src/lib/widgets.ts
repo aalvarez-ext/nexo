@@ -113,18 +113,32 @@ function upgradeSelect(sel: HTMLSelectElement) {
 function upgradeCombo(inp: HTMLInputElement) {
   inp.dataset.ui = '1';
   const listId = inp.getAttribute('list')!;
+  // data-multi: varios valores separados por coma (etiquetas); sugiere sobre el último.
+  const multi = inp.hasAttribute('data-multi');
   inp.removeAttribute('list');
   inp.setAttribute('autocomplete', 'off');
   inp.classList.add('ui-combo');
-  const options = () => [...(document.getElementById(listId)?.querySelectorAll('option') || [])].map((o) => o.value);
+  const options = () => [...(document.getElementById(listId)?.querySelectorAll('option') || [])].map((o) => ({ v: o.value, n: o.label && o.label !== o.value ? o.label : '' }));
+  const parts = () => inp.value.split(',').map((s) => s.trim());
+  const query = () => (multi ? parts().pop() || '' : inp.value.trim()).toLowerCase().replace(/^[+#]/, '');
   const show = (all: boolean) => {
-    const q = inp.value.trim().toLowerCase();
-    const items = options().filter((v) => all || !q || v.toLowerCase().includes(q));
-    if (!items.length) { if (pop?.anchor === inp) closePop(); return; }
-    const hl = (v: string) => { const i = q && !all ? v.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(v) : esc(v.slice(0, i)) + '<b>' + esc(v.slice(i, i + q.length)) + '</b>' + esc(v.slice(i + q.length)); };
-    const html = items.map((v) => `<div class="ui-opt ${v === inp.value ? 'sel' : ''}" data-v="${esc(v)}">${ic('folder', 'tick')}<span>${hl(v)}</span></div>`).join('');
+    const q = query();
+    const taken = multi ? new Set(parts().slice(0, -1).map((s) => s.toLowerCase().replace(/^[+#]/, ''))) : new Set<string>();
+    const items = options().filter(({ v }) => !taken.has(v.toLowerCase()) && (all && !multi || !q || v.toLowerCase().includes(q)));
+    if (!items.length || (multi && items.length === 1 && items[0].v.toLowerCase() === q)) { if (pop?.anchor === inp) closePop(); return; }
+    const hl = (v: string) => { const i = q ? v.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(v) : esc(v.slice(0, i)) + '<b>' + esc(v.slice(i, i + q.length)) + '</b>' + esc(v.slice(i + q.length)); };
+    const html = (multi ? `<div class="ui-hint">${q ? 'Etiquetas que coinciden' : 'Etiquetas existentes'} · <kbd>↓</kbd> <kbd>Enter</kbd></div>` : '') +
+      items.map(({ v, n }, i) => `<div class="ui-opt ${!multi && v === inp.value ? 'sel' : ''} ${multi && q && i === 0 ? 'hl' : ''}" data-v="${esc(v)}">${ic(multi ? 'tag' : 'folder', multi ? 'tick on' : 'tick')}<span>${hl(v)}</span>${n ? `<span class="cnt">${esc(n)}</span>` : ''}</div>`).join('');
     const el = pop?.anchor === inp ? (pop.el.innerHTML = html, place(pop.el, inp, true), pop.el) : openPop(inp, 'ui-list', html);
-    const pick = (o: HTMLElement) => { inp.value = o.dataset.v!; closePop(); fire(inp, 'input', 'change'); };
+    const pick = (o: HTMLElement) => {
+      if (multi) {
+        const ps = parts(); ps[ps.length - 1] = o.dataset.v!;
+        inp.value = ps.filter(Boolean).join(', ') + ', ';
+        closePop(); fire(inp, 'input', 'change');
+        inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+        setTimeout(() => show(false), 0);
+      } else { inp.value = o.dataset.v!; closePop(); fire(inp, 'input', 'change'); }
+    };
     el.onmousedown = (e) => { const o = (e.target as HTMLElement).closest('.ui-opt') as HTMLElement; if (o) { e.preventDefault(); pick(o); } };
     pop!.onKey = listNav(el, pick);
   };
@@ -132,7 +146,7 @@ function upgradeCombo(inp: HTMLInputElement) {
   inp.addEventListener('click', () => { if (pop?.anchor !== inp) show(true); });
   inp.addEventListener('input', (e) => { if ((e as any).isTrusted !== false) show(false); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && pop?.anchor !== inp) { e.preventDefault(); show(true); } });
-  inp.addEventListener('blur', () => setTimeout(() => { if (pop?.anchor === inp && !pop.el.matches(':hover')) closePop(); }, 120));
+  inp.addEventListener('blur', () => setTimeout(() => { if (pop?.anchor === inp && !pop.el.matches(':hover') && document.activeElement !== inp) closePop(); }, 120));
 }
 
 /* ───────── <input type=date> ───────── */

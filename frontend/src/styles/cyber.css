@@ -252,3 +252,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 
 /* autocompletado del navegador con los colores del tema */
 input:-webkit-autofill { -webkit-text-fill-color: var(--fg); -webkit-box-shadow: 0 0 0 40px var(--bg2) inset; caret-color: var(--fg); }
+.ui-opt .tick.on { visibility: visible; color: var(--accent2); }
+.ui-opt .cnt { margin-left: auto; padding-left: 14px; color: var(--muted); font-size: 11px; }
+.ui-hint { padding: 3px 8px 5px; font-size: 10.5px; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 3px; }
+.ui-hint kbd { font-size: 9.5px; padding: 0 3px; }

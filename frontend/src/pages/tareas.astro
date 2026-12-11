@@ -19,6 +19,7 @@ import Base from '../layouts/Base.astro';
     <div id="prioList" class="row wrap"></div>
 
     <h3 class="sec-h" style="margin-top:16px"><span data-ic="tag"></span>Etiquetas</h3>
+    <datalist id="tagDl"></datalist>
     <div id="tagList" class="row wrap"></div>
 
     <h3 class="sec-h" style="margin-top:16px"><span data-ic="archive"></span>Mantención</h3>
@@ -215,6 +216,10 @@ import Base from '../layouts/Base.astro';
       ${p.id ? `<button class="ed mini" data-edit="${p.id}" title="Editar">${ic('edit')}</button>` : ''}<span class="n">${counts[p.name] || 0}</span></div>`).join('');
     $('#prioList').innerHTML = PRI.map((p) => `<span class="tag c chip prio-${p} ${st.prios.includes(p) ? 'on' : ''}" data-pr="${p}">${PL[p]}</span>`).join('');
     const tags = [...new Set(tasks.flatMap((t) => t.tags))].sort();
+    const tagCount: Record<string, number> = {};
+    tasks.forEach((t) => t.tags.forEach((g) => { tagCount[g] = (tagCount[g] || 0) + 1; }));
+    $('#tagDl').innerHTML = Object.entries(tagCount).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([g, n]) => `<option value="${esc(g)}" label="${n} ${n === 1 ? 'tarea' : 'tareas'}">`).join('');
     $('#tagList').innerHTML = tags.map((g) => `<span class="tag chip ${st.tags.includes(g) ? 'on' : ''}" data-tg="${esc(g)}">+${esc(g)}</span>`).join('') || '<span class="small muted">—</span>';
     $$('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === st.view));
     $<HTMLInputElement>('#lanes').checked = st.lanes;
@@ -480,7 +485,7 @@ import Base from '../layouts/Base.astro';
         </div>
         <label class="f"><span>Prioridad</span><div class="nt-seg" id="ntPrio">${PRI.map((p) => `<button type="button" class="prio-${p} ${p === prio ? 'on' : ''}" data-v="${p}">${PL[p]}</button>`).join('')}</div></label>
         <label class="f"><span>Estado</span><div class="nt-seg" id="ntStatus">${STATUSES.map((s) => `<button type="button" class="st-${s} ${s === status ? 'on' : ''}" data-v="${s}">${SL[s]}</button>`).join('')}</div></label>
-        <label class="f"><span>Etiquetas (separadas por coma)</span><input name="tags" value="${esc(pre.tags.join(', '))}" placeholder="ej: alertas, prod"></label>
+        <label class="f"><span>Etiquetas (separadas por coma)</span><input name="tags" list="tagDl" data-multi value="${esc(pre.tags.join(', '))}" placeholder="escribe o elige: alertas, prod…"></label>
         <label class="f"><span>Descripción (Markdown · [[Página]] enlaza la wiki)</span><textarea name="description" rows="4" placeholder="Contexto, comandos, criterios de término…"></textarea></label>
         <label class="f"><span>Checklist (un paso por línea)</span><textarea name="checklist" rows="3" placeholder="Paso 1&#10;Paso 2"></textarea></label>
         <label class="row small" style="gap:6px"><input type="checkbox" name="another"> Crear otra después de esta</label>
@@ -535,7 +540,7 @@ import Base from '../layouts/Base.astro';
           <label class="f"><span>Proyecto</span><input id="dProj" list="projDl" value="${esc(t.project || '')}" placeholder="sin proyecto"><datalist id="projDl">${projects.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist></label>
           <label class="f"><span>Prioridad</span><select id="dPrio">${PRI.map((p) => `<option value="${p}" ${t.priority === p ? 'selected' : ''}>${PL[p]}</option>`).join('')}</select></label>
           <label class="f"><span>Vence</span><input type="date" id="dDue" value="${t.due_date || ''}"></label>
-          <label class="f"><span>Etiquetas (separadas por coma)</span><input id="dTags" value="${esc(t.tags.join(', '))}"></label>
+          <label class="f"><span>Etiquetas (separadas por coma)</span><input id="dTags" list="tagDl" data-multi value="${esc(t.tags.join(', '))}" placeholder="escribe o elige…"></label>
         </div>
         <div><h3 class="sec-h">${ic('wiki')}Descripción<span class="sp"></span><span class="small muted" style="letter-spacing:0;text-transform:none">[[Página]] enlaza la wiki</span></h3>
           <div id="descView" class="desc-box md ${t.description ? '' : 'emptyd'}">${t.description ? renderMd(t.description, wikiSlugs) : 'Clic para agregar descripción (Markdown)…'}</div>
