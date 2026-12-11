@@ -28,23 +28,18 @@ import Base from '../layouts/Base.astro';
       <button id="showArchived" class="mini"><span data-ic="history"></span>Ver archivadas</button>
     </div>
     <div class="small muted" style="margin-top:16px;line-height:1.9">
-      <kbd>n</kbd> nueva tarea · <kbd>q</kbd> alta rápida · <kbd>/</kbd> filtrar · <kbd>Esc</kbd> cerrar<br />
-      Alta rápida: <code>#proyecto !alta @mañana +etiqueta</code>
+      <kbd>n</kbd> nueva tarea · <kbd>/</kbd> filtrar · <kbd>Esc</kbd> cerrar
     </div>
   </aside>
 
   <section id="center" class="hud">
     <div id="bar">
-      <button id="newTask" class="cta" title="Crear nueva tarea (n)"><span data-ic="plus"></span>Crear nueva tarea</button>
-      <div id="quick" class="row">
-        <span data-ic="plus" class="qi"></span>
-        <input id="qadd" placeholder="Alta rápida…  #proyecto  !critica|alta|baja  @hoy|@mañana|@lun|@2026-12-20  +etiqueta" autocomplete="off" />
-        <span id="qprev" class="row small"></span>
-      </div>
       <div class="row">
         <input id="filter" type="search" placeholder="Filtrar…" style="width:220px" />
         <span id="stats" class="small muted"></span>
       </div>
+      <span class="sp"></span>
+      <button id="newTask" class="cta" title="Crear nueva tarea (n)"><span data-ic="plus"></span>Crear nueva tarea</button>
     </div>
     <div id="board" class="scroll-y"></div>
   </section>
@@ -77,10 +72,6 @@ import Base from '../layouts/Base.astro';
   .nt-seg button:last-child { border-radius: 0 4px 4px 0; }
   .nt-seg button.on { background: color-mix(in srgb, var(--c) 24%, transparent); border-color: var(--c); color: var(--fg); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); position: relative; z-index: 1; font-weight: 700; }
   #bar { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-  #quick { flex: 1; min-width: 320px; position: relative; }
-  #quick .qi { position: absolute; left: 9px; color: var(--neon); pointer-events: none; }
-  #qadd { padding-left: 30px; font-size: 13px; height: 32px; border-color: var(--accent); }
-  #qprev { position: absolute; right: 8px; gap: 4px; pointer-events: none; }
   #board { flex: 1; padding: 10px 12px 16px; }
 
   /* tablero */
@@ -449,26 +440,6 @@ import Base from '../layouts/Base.astro';
     out.title = title;
     return out;
   }
-  const qadd = $<HTMLInputElement>('#qadd');
-  qadd.addEventListener('input', () => {
-    const p = parseQuick(qadd.value);
-    $('#qprev').innerHTML = [p.project && `<span class="tag c" style="--c:${esc(projColor(p.project))}">${esc(p.project)}</span>`,
-      p.priority && `<span class="tag c prio-${p.priority}">${PL[p.priority]}</span>`, p.due_date && `<span class="tag">${ic('calendar')}${dueInfo(p.due_date)!.label}</span>`,
-      ...p.tags.map((g: string) => `<span class="tag">+${esc(g)}</span>`)].filter(Boolean).join('');
-  });
-  qadd.addEventListener('keydown', async (e) => {
-    if (e.key === 'Escape') { qadd.value = ''; qadd.blur(); $('#qprev').innerHTML = ''; }
-    if (e.key !== 'Enter' || !qadd.value.trim()) return;
-    const data = parseQuick(qadd.value);
-    if (!data.title) return toast('Falta el título', 'bad');
-    if (!data.project && st.projects.length === 1 && st.projects[0] !== '—') data.project = st.projects[0];
-    try {
-      const t = await api('/api/tasks', { method: 'POST', json: { ...data, status: 'todo' } });
-      tasks.push(t); qadd.value = ''; $('#qprev').innerHTML = '';
-      if (!projects.some((p) => p.name === t.project) && t.project) projects = await api('/api/projects');
-      render(); flashCard(t.id); toast(`Creada #${t.id}`, 'ok');
-    } catch (err) { fail(err); }
-  });
   // Formulario flotante completo para crear una tarea.
   async function newTaskDialog(status = 'todo', project: string | null = null, title = '') {
     if (!project && st.projects.length === 1 && st.projects[0] !== '—') project = st.projects[0];
@@ -608,7 +579,6 @@ import Base from '../layouts/Base.astro';
     if (e.key === 'Escape' && !typing && openId) closeDrawer();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'n') { e.preventDefault(); newTaskDialog(); }
-    if (e.key === 'q') { e.preventDefault(); qadd.focus(); }
     if (e.key === '/') { e.preventDefault(); $<HTMLInputElement>('#filter').focus(); }
   });
 

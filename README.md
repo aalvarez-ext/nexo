@@ -31,10 +31,9 @@ journalctl -u nexo -f        # logs
 | **Wiki** | Páginas por proyecto y tipo (guía, restricción, procedimiento, referencia, decisión, nota), plantillas, editor con vista previa, enlaces `[[Título]]` con autocompletado, páginas que citan, tareas relacionadas, historial de versiones y búsqueda de texto completo |
 | **Libros** | Sube PDF (arrastrar y soltar), portada automática, lector continuo con zoom, modo nocturno, índice del PDF, marcadores con notas, texto seleccionable. Guarda la página en la que vas |
 
-**Alta rápida de tareas**: `Rotar logs #grafana !alta @mañana +logs` → proyecto, prioridad
-(`!critica|alta|media|baja`), vencimiento (`@hoy`, `@mañana`, `@vie`, `@+3d`, `@15/12`, `@2026-12-20`) y etiquetas.
+**Nueva tarea**: botón «Crear nueva tarea» (o tecla `n`) abre un formulario con todos los campos; los de proyecto y etiquetas sugieren los existentes.
 
-**Atajos**: `Ctrl K` buscar/comandos · `g p|t|w|l` ir a Panel/Tareas/Wiki/Libros · Tareas: `n` nueva, `/` filtrar ·
+**Atajos**: `Ctrl K` buscar/comandos · `g p|t|w|l` ir a Panel/Tareas/Wiki/Libros · Tareas: `n` nueva tarea, `/` filtrar ·
 Wiki: `e` editar, `n` nueva, `Ctrl S` guardar · Lector: `←/→` página, `+/-/0` zoom, `b` marcador, `i` nocturno, `s` panel, `f` pantalla completa.
 
 **Destacados en la wiki**: `> [!RESTRICCION] Título`, `> [!IMPORTANTE]`, `> [!TIP]`, `> [!NOTA]`.
